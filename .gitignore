@@ -1,0 +1,58 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.mypy_cache/
+.ruff_cache/
+
+# Testing caches
+.pytest_cache/
+pytest-cache-files-*/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter / Colab checkpoints
+.ipynb_checkpoints/
+*.nbconvert.ipynb
+
+# Large model weights & HuggingFace caches
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.onnx
+*.safetensors
+hf_cache/
+.cache/
+.huggingface/
+
+# Temporary / scratch / OS / Office lock files
+_tmp/
+tmp/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*.docx
+~$*.pptx
+~$*.xlsx
+
+# Environment secrets
+.env
+.env.*
+
+# Explicitly keep project datasets, results, and publication figures
+!data/traces/*.jsonl
+!data/traces/MANIFEST.json
+!results/*.json
+!results/*.csv
+!figures/*.png

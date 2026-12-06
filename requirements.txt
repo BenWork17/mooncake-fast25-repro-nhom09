@@ -1,0 +1,21 @@
+# Core deep learning & real LLM GPU profiling (Colab Pro+ A100/L4 or Kaggle T4)
+torch>=2.2
+transformers>=4.45
+accelerate>=0.34
+
+# Scientific computing & trace-driven discrete-event simulation
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+
+# Visualization
+matplotlib>=3.8
+seaborn>=0.13
+
+# Notebook & testing
+nbformat>=5.9
+pytest>=7.4
+
+# Academic IMRaD report (.docx) & presentation (.pptx) generation
+python-docx>=1.1
+python-pptx>=1.0

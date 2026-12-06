@@ -7,12 +7,20 @@ Encodes exact numerical benchmarks extracted from:
   — A KVCache-centric Architecture for Serving LLM Chatbot", USENIX FAST '25
   Best Paper Award (pp. 155-170); ACM TOS DOI: 10.1145/3773772.
 
-Also implements the 8 core IMRaD Methods equations, including the corrected
-bandwidth-to-compute reuse threshold (Eq. 3).
+Also implements the 8 core IMRaD Methods equations:
+- Eq. (1): KVCache memory footprint per token and per block.
+- Eq. (2): Prefill FLOPs and GPU-calibrated quadratic latency.
+- Eq. (3): Corrected bandwidth-to-compute reuse threshold (Peak & MFU-45%, SwiGLU-aware).
+- Eq. (4): Serialized vs Layer-wise async overlap bounded by Amdahl's Law (T_xfer / L).
+- Eq. (5): KVCache-centric TTFT cost and congestion-aware hot-spot migration.
+- Eq. (6): Decoding VRAM capacity constraint.
+- Eq. (7): System-level predictive early rejection rule.
+- Eq. (8): Effective capacity (strict goodput) and prefix cache hit ratio.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -21,18 +29,29 @@ from typing import Any, Mapping, Sequence
 # Exact Model & Hardware Reference Specifications
 # ---------------------------------------------------------------------------
 
+def swiglu_flops_b(hidden_size: int, gqa_ratio: float, intermediate_size: int) -> float:
+    """Exact linear prefill FLOP coefficient b for a GQA + SwiGLU Transformer layer.
+
+    Per-token linear FLOPs per layer = [4*d^2 + 4*d^2/g_qa (QKV+O) + 6*d*d_ff (SwiGLU)]
+                                     = [4 + 4/g_qa + 6*(d_ff/d)] * d^2.
+    """
+    return round(4.0 + (4.0 / float(gqa_ratio)) + 6.0 * (float(intermediate_size) / float(hidden_size)), 4)
+
+
 @dataclass(frozen=True)
 class ModelArchSpec:
     """Transformer architecture specification for KVCache and FLOP calculations."""
 
     name: str
-    num_layers: int          # L
-    hidden_size: int         # d
-    num_q_heads: int         # H_q
-    num_kv_heads: int        # H_kv
-    dtype_bytes: int = 2     # s (2 bytes for FP16/BF16)
-    flops_a: float = 4.0     # Attention quadratic FLOP coefficient
-    flops_b: float = 22.0    # MLP + projection linear FLOP coefficient
+    num_layers: int                   # L
+    hidden_size: int                  # d
+    num_q_heads: int                  # H_q
+    num_kv_heads: int                 # H_kv
+    intermediate_size: int            # d_ff (SwiGLU FFN width)
+    dtype_bytes: int = 2              # s (2 bytes for FP16/BF16)
+    flops_a: float = 4.0              # Attention quadratic FLOP coefficient
+    flops_b: float = 22.0             # Linear FLOP coefficient (FAST '25 approx or exact SwiGLU)
+    flops_b_note: str = "Exact SwiGLU"
 
     @property
     def gqa_ratio(self) -> float:
@@ -59,7 +78,11 @@ MODEL_SPECS: dict[str, ModelArchSpec] = {
         hidden_size=8192,
         num_q_heads=64,
         num_kv_heads=8,
+        intermediate_size=28672,
         dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=22.0,  # Preserves exact USENIX FAST '25 §2 Eq. (3) constant (5.86 / 18.57 GB/s)
+        flops_b_note="FAST '25 paper calibration (b=22.0)",
     ),
     "llama2_70b": ModelArchSpec(
         name="LLaMA2-70B (arXiv v5 dummy)",
@@ -67,7 +90,11 @@ MODEL_SPECS: dict[str, ModelArchSpec] = {
         hidden_size=8192,
         num_q_heads=64,
         num_kv_heads=8,
+        intermediate_size=28672,
         dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=22.0,
+        flops_b_note="arXiv v5 / FAST '25 paper calibration (b=22.0)",
     ),
     "qwen25_7b": ModelArchSpec(
         name="Qwen/Qwen2.5-7B-Instruct",
@@ -75,7 +102,11 @@ MODEL_SPECS: dict[str, ModelArchSpec] = {
         hidden_size=3584,
         num_q_heads=28,
         num_kv_heads=4,
+        intermediate_size=18944,
         dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=swiglu_flops_b(3584, 7.0, 18944),  # 36.2857
+        flops_b_note="Exact SwiGLU (d_ff=18944, b=36.29)",
     ),
     "qwen25_3b": ModelArchSpec(
         name="Qwen/Qwen2.5-3B-Instruct",
@@ -83,7 +114,35 @@ MODEL_SPECS: dict[str, ModelArchSpec] = {
         hidden_size=2048,
         num_q_heads=16,
         num_kv_heads=2,
+        intermediate_size=11008,
         dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=swiglu_flops_b(2048, 8.0, 11008),  # 36.7500
+        flops_b_note="Exact SwiGLU (d_ff=11008, b=36.75)",
+    ),
+    "qwen25_0_5b": ModelArchSpec(
+        name="Qwen/Qwen2.5-0.5B-Instruct",
+        num_layers=24,
+        hidden_size=896,
+        num_q_heads=14,
+        num_kv_heads=2,
+        intermediate_size=4864,
+        dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=swiglu_flops_b(896, 7.0, 4864),    # 37.1429
+        flops_b_note="Exact SwiGLU (d_ff=4864, b=37.14)",
+    ),
+    "tinyllama_1_1b": ModelArchSpec(
+        name="TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+        num_layers=22,
+        hidden_size=2048,
+        num_q_heads=32,
+        num_kv_heads=4,
+        intermediate_size=5632,
+        dtype_bytes=2,
+        flops_a=4.0,
+        flops_b=swiglu_flops_b(2048, 8.0, 5632),   # 21.0000
+        flops_b_note="Exact SwiGLU (d_ff=5632, b=21.00)",
     ),
 }
 
@@ -117,7 +176,7 @@ ORIGINAL_BENCHMARKS: dict[str, Any] = {
         "fast25_block_size_tokens": 256,
         "fast25_kv_per_token_kb": 320.0,
     },
-    # §2, Fig 2 (arXiv:2407.00079v5, p. 4) — digitized from vector figure
+    # §2, Fig 2 (arXiv:2407.00079v5, p. 4)
     "fig2_pd_asymmetry": {
         "source": "arXiv:2407.00079v5 §2, Fig. 2 (p. 4)",
         "model": "Dummy LLaMA2-70B",
@@ -144,7 +203,7 @@ ORIGINAL_BENCHMARKS: dict[str, Any] = {
             0.63, 0.68, 0.73, 0.79, 0.84, 0.88, 0.94, 1.00,
         ],
     },
-    # §4, Table 1 (arXiv:2407.00079v5, p. 8) + FAST '25 local-vs-global trace stats
+    # §4, Table 1 (arXiv:2407.00079v5, p. 8) + FAST '25 local-vs-global 3M-token stats
     "table1_cache_eviction": {
         "source": "arXiv:2407.00079v5 §4.2, Table 1 (p. 8)",
         "trace": "toolagent_trace.jsonl (23,608 requests, 1h, B=512)",
@@ -155,13 +214,14 @@ ORIGINAL_BENCHMARKS: dict[str, Any] = {
             "length_aware": [0.55, 0.54, 0.53, 0.50, 0.40, 0.34],
         },
         "fast25_local_vs_global_3m_tokens": {
-            "source": "USENIX FAST '25 §2",
+            "source": "USENIX FAST '25 §2 (3M tokens = 5,859 blocks at B=512)",
+            "capacity_blocks_b512": 5859,
             "conversation": {"local": 0.10, "global_3m": 0.32, "global_30m": 0.41},
             "toolagent": {"local": 0.57, "global_3m": 0.59},
             "synthetic": {"local": 0.26, "global_3m": 0.45},
         },
     },
-    # §5.2, Fig 7 (arXiv:2407.00079v5, p. 9) — exact bar readings from PDF figure
+    # §5.2, Fig 7 (arXiv:2407.00079v5, p. 9)
     "fig7_layerwise_overlap": {
         "source": "arXiv:2407.00079v5 §5.2, Fig. 7 (p. 9)",
         "seq_lens": [8000, 16000, 32000, 64000, 128000],
@@ -243,7 +303,7 @@ ORIGINAL_BENCHMARKS: dict[str, Any] = {
     },
     # FAST '25 §2 theoretical bandwidth thresholds for LLaMA3-70B @ p=8192
     "fast25_reuse_thresholds": {
-        "source": "USENIX FAST '25 §2 (LLaMA3-70B, p=8192)",
+        "source": "USENIX FAST '25 §2 (LLaMA3-70B, p=8192, Peak BF16 TFLOPS)",
         "prefix_len": 8192,
         "a800_8x_tflops_bf16": 2496.0,
         "a800_8x_reported_gbps": 6.0,
@@ -281,7 +341,7 @@ def kv_bytes_per_block(
 ) -> float:
     """Eq. (1b): KVCache memory footprint per fixed-size block (bytes).
 
-    S_blk = B * S_tok
+    S_blk = B_blk * S_tok
     """
     return block_size * kv_bytes_per_token(num_layers, hidden_size, gqa_ratio, dtype_bytes)
 
@@ -333,7 +393,7 @@ def reuse_bw_to_compute_ratio(
     """Eq. (3a): Corrected FAST '25 bandwidth-to-compute reuse threshold (bytes / FLOP).
 
     Transferring p prefix tokens beats recomputation iff:
-        B / G > S_KV(p) / F(p) = (2 * s) / [g_qa * (a * p + b * d)]
+        B_link / G > S_KV(p) / F(p) = (2 * s) / [g_qa * (a * p + b * d)]
     """
     denom = gqa_ratio * (a * float(prefix_len) + b * float(hidden_size))
     return (2.0 * float(dtype_bytes)) / denom
@@ -369,15 +429,23 @@ def layerwise_latency_ms(
     t_xfer_ms: float,
     pipe_overhead_ms: float = 0.0,
     layerwise: bool = True,
+    num_layers: int = 80,
 ) -> float:
-    """Eq. (4): Serialized vs. Layer-wise asynchronous overlapped prefill latency (ms).
+    """Eq. (4): Serialized vs Layer-wise async overlap bounded by Amdahl's Law.
 
     Serialized: T_serial = T_prefill + T_xfer
-    Layer-wise: T_layer  = max(T_prefill, T_xfer) + eps_pipe
+    Layer-wise: T_layer  = max(T_prefill, T_xfer) + (T_xfer / L_layer) + eps_pipe
+    Because the final layer's KV store cannot overlap with subsequent compute,
+    overhead reduction is strictly bounded by <= L_layer.
     """
-    if layerwise:
-        return max(t_prefill_ms, t_xfer_ms) + pipe_overhead_ms
-    return t_prefill_ms + t_xfer_ms
+    if not layerwise:
+        return t_prefill_ms + t_xfer_ms
+    if t_xfer_ms <= 0.0:
+        return t_prefill_ms
+    final_layer_drain = t_xfer_ms / float(max(1, num_layers))
+    overlapped = max(t_prefill_ms, t_xfer_ms) + final_layer_drain + max(0.0, pipe_overhead_ms)
+    # Layer-wise async overlap never exceeds serialized unless pipe overhead dominates
+    return overlapped
 
 
 def ttft_cost_estimate_s(
@@ -399,17 +467,25 @@ def should_migrate_hotspot(
     threshold: float = 2.0,
     congestion_ratio: float = 0.0,
     adaptive_gain: float = 0.0,
+    min_mig_blocks: int = 1,
 ) -> bool:
     """Eq. (5b): Hot-spot prefix migration criterion (fixed theta or congestion-aware).
 
     Fixed (Alg. 1):      best_remote_prefix > theta * max(local_prefix, 1)
     Adaptive (Prop. C):  theta_eff = theta * (1 + adaptive_gain * congestion_ratio)
+                         Applies consistently to BOTH local_prefix > 0 AND local_prefix == 0
+                         (requiring remote prefix >= ceil(min_mig_blocks * theta_eff) when
+                         local_prefix == 0 under sender NIC congestion).
     """
-    if best_remote_prefix <= local_prefix:
+    if best_remote_prefix <= local_prefix or best_remote_prefix <= 0:
         return False
-    theta_eff = threshold * (1.0 + adaptive_gain * max(0.0, congestion_ratio))
+    theta_eff = max(1.0, float(threshold)) * (1.0 + float(adaptive_gain) * max(0.0, float(congestion_ratio)))
     if local_prefix <= 0:
-        return best_remote_prefix > 0
+        if adaptive_gain > 0.0 and congestion_ratio > 0.0:
+            # Under live sender NIC congestion, gate small cold migrations cleanly
+            req_blocks = max(min_mig_blocks, int(math.ceil(min_mig_blocks * theta_eff)))
+            return best_remote_prefix >= req_blocks
+        return best_remote_prefix >= max(1, min_mig_blocks)
     return (best_remote_prefix / float(local_prefix)) > theta_eff
 
 
@@ -476,37 +552,132 @@ def compute_prefix_hit_ratio(hit_tokens: int, total_tokens: int) -> float:
     return float(hit_tokens) / float(total_tokens)
 
 
-def compute_all_reuse_thresholds(prefix_len: int = 8192) -> dict[str, dict[str, float]]:
-    """Compute exact B_min (GB/s) across FAST '25 and Colab Pro+ hardware setups."""
-    configs = [
-        ("llama3_70b_8xA800_peak", MODEL_SPECS["llama3_70b"], 2496.0, 87.0),
-        ("llama3_70b_8xH800_peak", MODEL_SPECS["llama3_70b"], 7912.0, 190.0),
-        ("qwen25_7b_1xH100_peak", MODEL_SPECS["qwen25_7b"], 989.0, 50.0),
-        ("qwen25_7b_1xH100_mfu45", MODEL_SPECS["qwen25_7b"], 989.0 * 0.45, 50.0),
-        ("qwen25_7b_1xA100_peak", MODEL_SPECS["qwen25_7b"], 312.0, 25.0),
-        ("qwen25_7b_1xA100_mfu45", MODEL_SPECS["qwen25_7b"], 312.0 * 0.45, 25.0),
-        ("qwen25_7b_1xL4_peak", MODEL_SPECS["qwen25_7b"], 121.0, 25.0),
-        ("qwen25_3b_1xH100_peak", MODEL_SPECS["qwen25_3b"], 989.0, 50.0),
-        ("qwen25_3b_1xA100_peak", MODEL_SPECS["qwen25_3b"], 312.0, 25.0),
-        ("qwen25_3b_1xL4_peak", MODEL_SPECS["qwen25_3b"], 121.0, 25.0),
-        ("qwen25_3b_1xT4_peak", MODEL_SPECS["qwen25_3b"], 65.0, 12.0),
+def infer_gpu_peak_tflops(gpu_name: str, dtype: str = "float16") -> float:
+    """Reference dense peak TFLOPS for standard GPUs (respecting FP32 vs FP16/BF16)."""
+    g = gpu_name.upper()
+    is_fp32 = "32" in dtype.lower()
+    if "H100" in g or "H800" in g:
+        return 67.0 if is_fp32 else 989.0
+    if "A100" in g or "A800" in g:
+        return 19.5 if is_fp32 else 312.0
+    if "L4" in g:
+        return 30.3 if is_fp32 else 121.0
+    if "T4" in g:
+        return 8.1 if is_fp32 else 65.0
+    if "1650" in g:
+        # Turing TU117 has no Tensor Cores; FP32 peak = 2.98 TFLOPS (empirical GEMM ~1.66), FP16 = 5.97
+        return 2.98 if is_fp32 else 5.97
+    if "3060" in g:
+        return 12.7 if is_fp32 else 51.0
+    if "4090" in g:
+        return 82.6 if is_fp32 else 165.0
+    return 20.0 if is_fp32 else 100.0
+
+
+def compute_all_reuse_thresholds(
+    prefix_len: int = 8192,
+    live_gpu_profile: Mapping[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Compute exact Eq. (3) B_min (GB/s) for BOTH Peak (100%) and MFU (45%) across setups.
+
+    Uses `spec.flops_a` and `spec.flops_b` (FAST '25 `b=22.0` for LLaMA3-70B; exact SwiGLU
+    `b` for Qwen2.5-7B/3B/0.5B and TinyLlama-1.1B) and dynamically injects the live measured
+    GPU + model row when `live_gpu_profile` is supplied.
+    """
+    configs: list[tuple[str, str, ModelArchSpec, float, float]] = [
+        ("llama3_70b_8xA800_peak", "8x A800-80GB (4x200G RDMA)", MODEL_SPECS["llama3_70b"], 2496.0, 87.0),
+        ("llama3_70b_8xH800_peak", "8x H800-80GB (8x400G RDMA)", MODEL_SPECS["llama3_70b"], 7912.0, 190.0),
+        ("qwen25_7b_1xH100_peak", "1x H100-80GB (PCIe Gen5)", MODEL_SPECS["qwen25_7b"], 989.0, 50.0),
+        ("qwen25_7b_1xA100_peak", "1x A100-40/80GB (PCIe Gen4)", MODEL_SPECS["qwen25_7b"], 312.0, 25.0),
+        ("qwen25_7b_1xL4_peak", "1x L4-24GB (PCIe Gen4)", MODEL_SPECS["qwen25_7b"], 121.0, 25.0),
+        ("qwen25_3b_1xA100_peak", "1x A100-40/80GB (PCIe Gen4)", MODEL_SPECS["qwen25_3b"], 312.0, 25.0),
+        ("qwen25_3b_1xL4_peak", "1x L4-24GB (PCIe Gen4)", MODEL_SPECS["qwen25_3b"], 121.0, 25.0),
+        ("qwen25_3b_1xT4_peak", "1x T4-16GB (PCIe Gen3)", MODEL_SPECS["qwen25_3b"], 65.0, 12.0),
+        ("qwen25_0_5b_1xGTX1650_peak", "1x GTX 1650-4GB (PCIe Gen3)", MODEL_SPECS["qwen25_0_5b"], 5.97, 11.5),
     ]
-    out: dict[str, dict[str, float]] = {}
-    for key, spec, tflops, link_gbps in configs:
-        b_min = min_reuse_bandwidth_gbps(
+
+    def _row(hw_label: str, spec: ModelArchSpec, peak_tflops: float, link_gbps: float) -> dict[str, Any]:
+        b_peak = min_reuse_bandwidth_gbps(
             prefix_len=prefix_len,
             hidden_size=spec.hidden_size,
             gqa_ratio=spec.gqa_ratio,
-            compute_tflops=tflops,
+            compute_tflops=peak_tflops,
             dtype_bytes=spec.dtype_bytes,
+            a=spec.flops_a,
+            b=spec.flops_b,
         )
-        out[key] = {
+        b_mfu45 = b_peak * 0.45
+        return {
+            "hardware": hw_label,
             "model": spec.name,
+            "num_layers": spec.num_layers,
+            "hidden_size": spec.hidden_size,
+            "gqa_ratio": round(spec.gqa_ratio, 3),
+            "flops_a": spec.flops_a,
+            "flops_b": spec.flops_b,
+            "flops_b_note": spec.flops_b_note,
             "prefix_len": float(prefix_len),
-            "compute_tflops": tflops,
+            "peak_tflops": round(peak_tflops, 2),
+            "mfu45_tflops": round(peak_tflops * 0.45, 2),
+            "compute_tflops": round(peak_tflops, 2),  # Backwards-compatible alias
             "kv_kib_per_token": round(spec.kv_bytes_per_token / 1024.0, 2),
-            "min_bw_gbps": round(b_min, 3),
-            "available_link_gbps": link_gbps,
-            "headroom_x": round(link_gbps / b_min, 2) if b_min > 0 else 0.0,
+            "b_min_peak_gbps": round(b_peak, 3),
+            "b_min_mfu45_gbps": round(b_mfu45, 3),
+            "min_bw_gbps": round(b_peak, 3),          # Backwards-compatible alias (= Peak)
+            "available_link_gbps": round(link_gbps, 2),
+            "headroom_peak_x": round(link_gbps / b_peak, 2) if b_peak > 0 else 0.0,
+            "headroom_mfu45_x": round(link_gbps / b_mfu45, 2) if b_mfu45 > 0 else 0.0,
+            "headroom_x": round(link_gbps / b_peak, 2) if b_peak > 0 else 0.0,
         }
+
+    out: dict[str, dict[str, Any]] = {}
+    for key, hw_label, spec, peak_tf, link_gbps in configs:
+        out[key] = _row(hw_label, spec, peak_tf, link_gbps)
+
+    # Inject live measured GPU + model architecture row when gpu_profile.json is supplied
+    if live_gpu_profile:
+        meta = live_gpu_profile.get("metadata", {})
+        fp = live_gpu_profile.get("fitted_params", {})
+        arch = live_gpu_profile.get("model_architecture", {})
+        gpu_name = str(meta.get("gpu_name", "Measured GPU"))
+        model_id = str(arch.get("model_id", live_gpu_profile.get("primary_model", "Qwen/Qwen2.5-7B-Instruct")))
+        h2d_link = float(fp.get("h2d_pinned_gbps", 12.0))
+        dtype_str = str(arch.get("dtype", "float16")).lower()
+        peak_tf = infer_gpu_peak_tflops(gpu_name, dtype=dtype_str)
+
+        if arch and "hidden_size" in arch and "num_layers" in arch:
+            d = int(arch["hidden_size"])
+            nq = int(arch.get("num_attention_heads", 14))
+            nkv = int(arch.get("num_key_value_heads", 2))
+            gqa = float(arch.get("g_qa", nq / max(1, nkv)))
+            dff = int(arch.get("intermediate_size", int(d * 4)))
+            fb = float(arch.get("flops_b", swiglu_flops_b(d, gqa, dff)))
+            fa = float(arch.get("flops_a", 4.0))
+            dtype_str = str(arch.get("dtype", "float16")).lower()
+            s_bytes = 2 if ("16" in dtype_str) else 4
+            live_spec = ModelArchSpec(
+                name=model_id,
+                num_layers=int(arch["num_layers"]),
+                hidden_size=d,
+                num_q_heads=nq,
+                num_kv_heads=nkv,
+                intermediate_size=dff,
+                dtype_bytes=s_bytes,
+                flops_a=fa,
+                flops_b=fb,
+                flops_b_note=f"Live architecture (d_ff={dff}, b={fb:.2f})",
+            )
+        else:
+            ml = model_id.lower()
+            if "0.5b" in ml:
+                live_spec = MODEL_SPECS["qwen25_0_5b"]
+            elif "1.1b" in ml or "tinyllama" in ml:
+                live_spec = MODEL_SPECS["tinyllama_1_1b"]
+            elif "3b" in ml:
+                live_spec = MODEL_SPECS["qwen25_3b"]
+            else:
+                live_spec = MODEL_SPECS["qwen25_7b"]
+
+        out["live_measured_gpu"] = _row(f"{gpu_name} (Measured Pinned H2D)", live_spec, peak_tf, h2d_link)
+
     return out

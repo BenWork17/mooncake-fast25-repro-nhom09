@@ -1,0 +1,99 @@
+{
+  "source_repo": "https://github.com/kvcache-ai/Mooncake",
+  "source_path": "FAST25-release/traces",
+  "paper": "Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot (USENIX FAST '25)",
+  "block_size_tokens": 512,
+  "downloaded_at_utc": "2026-12-06T16:42:11Z",
+  "traces": {
+    "conversation": {
+      "filename": "conversation_trace.jsonl",
+      "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl",
+      "size_bytes": 3029533,
+      "sha256": "b8cbb061a85206d729d91cdc2981f43c9e0d99209dce588d3af5f7934408b9df",
+      "arrival_pattern": "timestamp",
+      "n_requests": 12031,
+      "duration_seconds": 3536.999,
+      "avg_rps": 3.4015,
+      "input_length": {
+        "min": 891,
+        "p50": 6909,
+        "mean": 12035.06,
+        "p95": 39550,
+        "max": 126195
+      },
+      "output_length": {
+        "min": 1,
+        "p50": 350,
+        "mean": 342.62,
+        "p95": 698,
+        "max": 2000
+      },
+      "blocks": {
+        "total_block_refs": 288500,
+        "unique_hash_ids": 182790,
+        "infinite_cache_prefix_hit_rate": 0.3664
+      },
+      "schema_verified": true
+    },
+    "toolagent": {
+      "filename": "toolagent_trace.jsonl",
+      "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl",
+      "size_bytes": 4415857,
+      "sha256": "48a2db1a13d3bc05e6330140c64f604ba366df20d3c9e128b5c35a01c1fa5f71",
+      "arrival_pattern": "timestamp",
+      "n_requests": 23608,
+      "duration_seconds": 3536.999,
+      "avg_rps": 6.6746,
+      "input_length": {
+        "min": 891,
+        "p50": 6346,
+        "mean": 8596.24,
+        "p95": 26110,
+        "max": 126195
+      },
+      "output_length": {
+        "min": 1,
+        "p50": 30,
+        "mean": 182.13,
+        "p95": 600,
+        "max": 2000
+      },
+      "blocks": {
+        "total_block_refs": 409616,
+        "unique_hash_ids": 183300,
+        "infinite_cache_prefix_hit_rate": 0.5525
+      },
+      "schema_verified": true
+    },
+    "synthetic": {
+      "filename": "synthetic_trace.jsonl",
+      "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/synthetic_trace.jsonl",
+      "size_bytes": 1136313,
+      "sha256": "bd070915a98fc0ed264d7cfef2ce746002eb3076a695ec31ba2674c0111ec131",
+      "arrival_pattern": "poisson",
+      "n_requests": 3993,
+      "duration_seconds": 1022.025,
+      "avg_rps": 3.9069,
+      "input_length": {
+        "min": 13,
+        "p50": 11587,
+        "mean": 15325.48,
+        "p95": 48904,
+        "max": 191378
+      },
+      "output_length": {
+        "min": 1,
+        "p50": 69,
+        "mean": 149.12,
+        "p95": 519,
+        "max": 893
+      },
+      "blocks": {
+        "total_block_refs": 121877,
+        "unique_hash_ids": 43924,
+        "infinite_cache_prefix_hit_rate": 0.6396
+      },
+      "schema_verified": true
+    }
+  }
+}

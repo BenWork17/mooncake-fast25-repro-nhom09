@@ -48,7 +48,7 @@ HEADER_DIST_CM = 1.27
 FOOTER_DIST_CM = 1.27
 
 DEFAULT_BODY_PT = 12.0
-DEFAULT_LINE_SPACING = 1.22
+DEFAULT_LINE_SPACING = 1.13
 
 FONT_MAIN = "Times New Roman"
 FONT_CODE = "Courier New"
@@ -201,7 +201,7 @@ def setup_styles(
     npf.first_line_indent = Cm(0.95)
     npf.line_spacing = line_spacing
     npf.space_before = Pt(0)
-    npf.space_after = Pt(2.0)
+    npf.space_after = Pt(1.5)
 
     h1 = doc.styles["Heading 1"]
     _configure_style(h1, 14.5, bold=True, all_caps=True)
@@ -209,9 +209,9 @@ def setup_styles(
     h1pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
     h1pf.first_line_indent = Cm(0)
     h1pf.left_indent = Cm(0)
-    h1pf.line_spacing = 1.22
-    h1pf.space_before = Pt(10)
-    h1pf.space_after = Pt(4)
+    h1pf.line_spacing = 1.20
+    h1pf.space_before = Pt(8)
+    h1pf.space_after = Pt(3)
     h1pf.keep_with_next = True
     h1pf.keep_together = True
     h1pf.page_break_before = False
@@ -222,9 +222,9 @@ def setup_styles(
     h2pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
     h2pf.first_line_indent = Cm(0)
     h2pf.left_indent = Cm(0)
-    h2pf.line_spacing = 1.22
-    h2pf.space_before = Pt(7.5)
-    h2pf.space_after = Pt(2.5)
+    h2pf.line_spacing = 1.18
+    h2pf.space_before = Pt(6)
+    h2pf.space_after = Pt(2)
     h2pf.keep_with_next = True
 
     h3 = doc.styles["Heading 3"]
@@ -764,11 +764,13 @@ class IMRaDReportDoc:
             else:
                 self._emit_inline_atoms(para, tok, size_pt=size_pt, bold=base_bold, italic=base_italic)
 
-    def p(self, text: str, indent: bool = True) -> None:
+    def p(self, text: str, indent: bool = True, keep_with_next: bool = False) -> None:
         self._track_citations(text)
         para = self.doc.add_paragraph(style="Normal")
         if not indent:
             para.paragraph_format.first_line_indent = Cm(0)
+        if keep_with_next:
+            para.paragraph_format.keep_with_next = True
         self._add_rich_runs(para, text, size_pt=self.body_pt)
 
     def bullet(self, text: str) -> None:
@@ -778,8 +780,8 @@ class IMRaDReportDoc:
         pf.left_indent = Cm(0.85)
         pf.first_line_indent = Cm(-0.35)
         pf.space_before = Pt(0)
-        pf.space_after = Pt(2.5)
-        pf.line_spacing = max(1.20, self.line_spacing - 0.04)
+        pf.space_after = Pt(1.2)
+        pf.line_spacing = max(1.10, self.line_spacing - 0.03)
         self._add_rich_runs(para, "\u2022  " + text, size_pt=self.body_pt)
 
     def equation(self, mathml: str, fallback: str, appendix: bool = False) -> str:
@@ -950,10 +952,10 @@ class IMRaDReportDoc:
             pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             pf.left_indent = Cm(0.80)
             pf.first_line_indent = Cm(-0.80)
-            pf.line_spacing = 1.10
+            pf.line_spacing = 1.06
             pf.space_before = Pt(0)
-            pf.space_after = Pt(1.0)
-            _set_run_font(p.add_run(ref), size_pt=9.5)
+            pf.space_after = Pt(0.5)
+            _set_run_font(p.add_run(ref), size_pt=9.0)
 
     def verify_clean_text(self, allow_smoke: bool = False) -> list[str]:
         """Strict QA scan for leaked Markdown, raw markup, None/NaN, or DRY-RUN strings."""

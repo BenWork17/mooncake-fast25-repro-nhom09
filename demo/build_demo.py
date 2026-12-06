@@ -559,7 +559,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <select id="s-prof">
           <option value="fast25_ref">FAST '25 Reference (87 GB/s RDMA · Hình 8)</option>
           <option value="gpu_calibrated">GPU-Calibrated (hiệu chuẩn GPU thực)</option>
-          <option value="congested_pcie">Congested PCIe (10 GB/s · Proposal C)</option>
+          <option value="congested_pcie" id="opt-cong-pcie">Congested PCIe (5 GB/s · Proposal C)</option>
         </select>
       </div>
     </div>
@@ -622,7 +622,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="grid-2">
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <h2 style="margin:0;border:none;padding:0;">Khảo sát Cắt giảm: P:D (8 nút) &amp; Băng thông</h2>
+          <h2 style="margin:0;border:none;padding:0;">Khảo sát Cắt bỏ: P:D (8 nút) &amp; Băng thông</h2>
           <select id="s-bw-metric" style="font-size:12px;padding:4px 8px;">
             <option value="ttft">Hiển thị: TTFT TB (s)</option>
             <option value="goodput">Hiển thị: Goodput (req/s)</option>
@@ -653,9 +653,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <script>
 const D = __DATA_JSON__;
 
+function roundHalfUp(v, dec = 2) {
+  const n = Number(v);
+  const sign = n < 0 ? -1 : 1;
+  const factor = Math.pow(10, dec);
+  const r = sign * (Math.floor(Math.abs(n) * factor + 0.5 + 1e-12) / factor);
+  return Object.is(r, -0) ? 0 : r;
+}
 function fmtNum(v, dec = 2) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
-  return Number(v).toFixed(dec).replace(".", ",");
+  const r = roundHalfUp(v, dec);
+  const parts = r.toFixed(dec).split(".");
+  if (Math.abs(r) >= 1000) {
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+  return parts.join(",");
 }
 function fmtInt(v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
@@ -663,8 +675,8 @@ function fmtInt(v) {
 }
 function fmtDelta(v, dec = 1, suf = "%") {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
-  const n = Number(v);
-  return `${n > 0 ? "+" : ""}${n.toFixed(dec).replace(".", ",")}${suf}`;
+  const r = roundHalfUp(v, dec);
+  return `${r > 0 ? "+" : ""}${fmtNum(r, dec)}${suf}`;
 }
 
 // Header & badges
@@ -856,9 +868,9 @@ function renderE3bScatter() {
 
   document.getElementById("svg-e3b").innerHTML = `
     <svg viewBox="0 0 ${W} ${H}">
-      <text x="${padL}" y="14" font-size="11" fill="#0F4C5C" font-weight="700">● Có trúng tiền tố (Warm)</text>
-      <text x="${padL+165}" y="14" font-size="11" fill="#A8554E" font-weight="700">● Trượt hoàn toàn (Cold)</text>
-      <text x="${padL+330}" y="14" font-size="11" fill="#5C5C5C">╌╌ Đường khớp hoàn hảo y = x</text>
+      <text x="${padL}" y="14" font-size="11" fill="#0F4C5C" font-weight="700">● Trúng tiền tố (Warm)</text>
+      <text x="${padL+148}" y="14" font-size="11" fill="#A8554E" font-weight="700">● Trượt (Cold)</text>
+      <text x="${W-padR}" y="14" text-anchor="end" font-size="11" fill="#5C5C5C">╌╌ Đường khớp y = x</text>
       <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="#FAF7F0" stroke="#C9C2B0"/>
       ${ticks}
       <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(maxVal)}" y2="${sy(maxVal)}" stroke="#5C5C5C" stroke-dasharray="5,3" stroke-width="1.5"/>
@@ -1003,6 +1015,12 @@ const capSlider = document.getElementById("s-cap");
 capSlider.max = String(CAP_KEYS.length - 1);
 capSlider.value = String(CAP_KEYS.indexOf("30000") >= 0 ? CAP_KEYS.indexOf("30000") : 2);
 
+// Dynamically bind Congested PCIe BW label (D2-C2)
+const congOpt = document.getElementById("opt-cong-pcie");
+if (congOpt && D.e5 && D.e5.congested_pcie && D.e5.congested_pcie.transfer_bw_gbps) {
+  congOpt.textContent = `Congested PCIe (${fmtNum(D.e5.congested_pcie.transfer_bw_gbps, 0)} GB/s · Proposal C)`;
+}
+
 function renderTab3() {
   const trKey = document.getElementById("s-trace").value;
   const capIdx = Number(capSlider.value);
@@ -1129,7 +1147,7 @@ function renderTab4() {
     document.getElementById("er-kpis").innerHTML = `
       <div class="kpi"><div class="val">${fmtInt(naive.rejected)} → ${fmtInt(pred.rejected)}</div><div class="lbl">Từ chối: Naive ER → Predictive ER</div><div class="sub">vs Baseline ${fmtInt(base.rejected)} (${fmtDelta(ov.rej_reduction_vs_none_pct, 2)})</div></div>
       <div class="kpi"><div class="val">${fmtNum(naive.wasted_gpu_s, 1)} → ${fmtNum(pred.wasted_gpu_s, 1)} s</div><div class="lbl">GPU-giây Prefill lãng phí</div><div class="sub">Tiết kiệm ${fmtNum(savedPct, 1)}% so với Baseline (${fmtNum(base.wasted_gpu_s, 1)} s)</div></div>
-      <div class="kpi"><div class="val">σ: ${fmtNum(naive.oscillation_std, 3)} → ${fmtNum(pred.oscillation_std, 3)}</div><div class="lbl">Độ lệch dao động P/D (Goodput ${fmtNum(pred.goodput_rps, 2)} req/s)</div><div class="sub">Naive Goodput ${fmtNum(naive.goodput_rps, 2)} · Baseline ${fmtNum(base.goodput_rps, 2)} req/s</div></div>
+      <div class="kpi"><div class="val">σ(D): ${fmtNum(naive.oscillation_std, 3)} → ${fmtNum(pred.oscillation_std, 3)}</div><div class="lbl">Dao động tải Decode σ(D) (Goodput ${fmtNum(pred.goodput_rps, 2)} req/s)</div><div class="sub">Naive Goodput ${fmtNum(naive.goodput_rps, 2)} · Baseline ${fmtNum(base.goodput_rps, 2)} req/s</div></div>
     `;
     document.getElementById("er-chart-title").textContent =
       `So sánh song song (${fmtNum(maxMin, maxMin < 5 ? 1 : 0)} phút): Dao động ngược pha ở Naive ER vs Ổn định tải ở Prediction-Based ER`;
@@ -1144,7 +1162,7 @@ function renderTab4() {
     document.getElementById("er-kpis").innerHTML = `
       <div class="kpi ${mode==="none"?"rust":""}"><div class="val">${fmtInt(cur.rejected)}</div><div class="lbl">Số yêu cầu bị từ chối (2× quá tải)</div><div class="sub">vs Baseline ${fmtInt(base.rejected)} req</div></div>
       <div class="kpi ${mode!=="predictive_er"?"rust":""}"><div class="val">${fmtNum(cur.wasted_gpu_s, 1)} s</div><div class="lbl">GPU-giây Prefill lãng phí</div><div class="sub">Tiết kiệm ${fmtNum(savedPct, 1)}% so với Baseline</div></div>
-      <div class="kpi"><div class="val">${fmtNum(cur.goodput_rps, 2)} req/s</div><div class="lbl">Goodput đạt chuẩn SLO</div><div class="sub">Độ lệch dao động σ = ${cur.oscillation_std !== undefined && cur.oscillation_std !== null ? fmtNum(cur.oscillation_std, 3) : "bão hòa"}</div></div>
+      <div class="kpi"><div class="val">${fmtNum(cur.goodput_rps, 2)} req/s</div><div class="lbl">Goodput đạt chuẩn SLO</div><div class="sub">Dao động Decode σ(D) = ${cur.oscillation_std !== undefined && cur.oscillation_std !== null ? fmtNum(cur.oscillation_std, 3) : "bão hòa"}</div></div>
     `;
     const titles = { none: "Baseline (Không từ chối sớm)", naive_er: "Naive ER (Dao động P/D)", predictive_er: "Prediction-Based ER (§7.4)" };
     document.getElementById("er-chart-title").textContent =

@@ -109,9 +109,9 @@ def render_slide_equations(eq_dir: Path) -> dict[str, Path]:
             22,
         ),
         "ttft": (
-            r"$T_{\mathrm{TTFT}}(i) = T_{q}(i) + \mathbb{I}_{\mathrm{mig}}\,T_{\mathrm{xfer}}(i) + T_{\mathrm{prefill}}(n, p_{\mathrm{eff}})$",
+            r"$T_{\mathrm{TTFT}}(i) = T_{\mathrm{queue}}(i) + \mathbb{I}_{\mathrm{mig}}\,T_{\mathrm{xfer}}(i) + T_{\mathrm{prefill}}(n, p_{\mathrm{eff}})$",
             "#0F4C5C",
-            19,
+            18,
         ),
         "er": (
             r"$\hat{N}_{d}(t + T_{p}) = \sum_{r \in A_{d}} \mathbb{I}[t_{r} + t_{d} > t + T_{p}];\quad \widehat{T}_{\mathrm{TBT}}(\hat{N}_{d}) > l_{\mathrm{tbt}} \Rightarrow \mathrm{Reject}$",
@@ -411,7 +411,8 @@ def build_deck(
         min_ttft_bw = min(float(r.get("ttft_mean_s", 1e9)) for r in bw_list)
         sat_pts = [r for r in bw_list if float(r.get("ttft_mean_s", 1e9)) <= 1.65 * min_ttft_bw]
         if sat_pts:
-            bw_sat_label = f"{ff(sat_pts[0].get('bw_gbps'), 0)} GB/s"
+            bw_v = float(sat_pts[0].get("bw_gbps", 25.0))
+            bw_sat_label = f"{ff(bw_v, 0 if bw_v.is_integer() else 1)} GB/s"
 
     prs = Presentation()
     prs.slide_width = SW
@@ -671,7 +672,7 @@ def build_deck(
 
     # ----- S08 (06:55-07:50, 55s) — SV2 Tuấn Vũ (slide_fig8_er + honest p-value + dynamic Ablation!) -----
     s = blank_slide(prs)
-    head(s, 2, 8, "SV2 · Vũ", "Kết quả (4): Từ chối Sớm (E7) & Cắt giảm")
+    head(s, 2, 8, "SV2 · Vũ", "Kết quả (4): Từ chối Sớm (E7) & Cắt bỏ")
 
     fig_s08 = _pick_slide_fig(fig_dir, "slide_fig8_er.png", "fig5_early_rejection_fig9.png")
     picture_fit(s, fig_s08, MARGIN + Inches(6.05), Inches(5.78), Inches(12.10), Inches(6.85), border_color=RULE)
@@ -684,10 +685,16 @@ def build_deck(
         else "Giảm công prefill thừa"
     )
     e5_p_tag = fmt_p_vi(adp_p_ref)
-    if kvc_gpu and adp_gpu and float(adp_gpu) < float(kvc_gpu) and (adp_p_gpu is not None and float(adp_p_gpu) < 0.05):
+    gpu_drop_pct = (
+        ((float(adp_gpu) - float(kvc_gpu)) / max(1e-6, float(kvc_gpu)) * 100.0)
+        if (kvc_gpu and adp_gpu)
+        else 0.0
+    )
+    cong_bw_val = float(e5_cong.get("transfer_bw_gbps") or 5.0)
+    if kvc_gpu and adp_gpu and gpu_drop_pct <= -0.1 and (adp_p_gpu is not None and float(adp_p_gpu) < 0.05):
         e5_card_txt = f"PCIe: {ff(kvc_gpu,2)}→{ff(adp_gpu,2)}s ({fmt_p_vi(adp_p_gpu)}) · RDMA ≈"
     elif kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
-        e5_card_txt = f"Nghẽn: {ff(kvc_cong,2)}→{ff(adp_cong,2)}s ({fmt_p_vi(adp_p_cong)})"
+        e5_card_txt = f"Nghẽn {ff(cong_bw_val,0)} GB/s: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s ({fmt_p_vi(adp_p_cong)}) · RDMA ≈"
     else:
         e5_card_txt = f"{ff(kvc_ref, 2)}s → {ff(adp_ref, 2)}s ({e5_p_tag})"
     cap_3m_blk = e4_conv.get("cap_3m_blocks")
@@ -707,15 +714,15 @@ def build_deck(
         cy += Inches(1.76)
 
     osc_note = (
-        f"giảm dao động P/D ({ff(osc_naive, 3)}→{ff(osc_pred, 3)})"
+        f"giảm dao động Decode σ(D) ({ff(osc_naive, 4)}→{ff(osc_pred, 4)})"
         if (osc_naive is not None and osc_pred is not None and float(osc_pred) < float(osc_naive))
-        else "ổn định tải cụm P/D"
+        else "ổn định tải cụm Decode"
     )
     takeaway(s, f"Predictive ER {osc_note}; {best_pd_cfg} & BW ≥ {bw_sat_label} tối ưu.")
     add_notes(s, [
         "[SV2: Đoàn Công Tuấn Vũ | 06:55–07:50 | ~55s]",
-        "• Biểu đồ cho thấy Naive ER dao động tải ngược pha P/D, trong khi Predictive ER giảm công prefill lãng phí và ổn định tải cụm.",
-        f"• Lưu ý đọc trung thực giá trị kiểm định {e5_p_tag} của KVCache-Adaptive và mốc 5.859 khối (3M token) của E4.",
+        "• Biểu đồ cho thấy Naive ER làm biến động tải Decode σ(D) cao hơn, trong khi Predictive ER giảm sâu công prefill lãng phí và hạ σ(D) về mức ổn định.",
+        f"• Lưu ý nêu rõ KVCache-Adaptive thắng có ý nghĩa thống kê trên PCIe/nghẽn (p < 0,001) trong khi tương đương trên RDMA 87 GB/s ({e5_p_tag}), và mốc 5.859 khối (3M token) của E4.",
     ])
 
     # ----- S09 (07:50-08:40, 50s) — SV2 Tuấn Vũ (Tightened <= 82 words!) -----

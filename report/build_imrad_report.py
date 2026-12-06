@@ -32,6 +32,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import math
 import sys
@@ -59,11 +60,23 @@ from style_tokens import (
 # ---------------------------------------------------------------------
 # Formatting & Sign-Aware Prose Helpers (Vietnamese academic conventions)
 # ---------------------------------------------------------------------
+def _rhu(val: float, dec: int) -> Decimal:
+    """Decimal ROUND_HALF_UP for 0.1-unit parity across Report, Slides, Demo & Docs (D2-C4)."""
+    q = Decimal("1") if dec <= 0 else Decimal("1." + "0" * dec)
+    rv = Decimal(str(val)).quantize(q, rounding=ROUND_HALF_UP)
+    if rv == 0:
+        return Decimal("0").quantize(q)
+    return rv
+
+
 def fi(val: Any) -> str:
     if val is None or val == "—":
         return "—"
     try:
-        return f"{int(round(float(val))):,}".replace(",", ".")
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return "—"
+        return f"{int(_rhu(v, 0)):,}".replace(",", ".")
     except (ValueError, TypeError):
         return str(val)
 
@@ -75,9 +88,10 @@ def ff(val: Any, dec: int = 2) -> str:
         v = float(val)
         if math.isnan(v) or math.isinf(v):
             return "—"
-        if abs(v) >= 1000.0:
-            return f"{v:,.{dec}f}".replace(",", "_").replace(".", ",").replace("_", ".")
-        return f"{v:.{dec}f}".replace(".", ",")
+        rv = _rhu(v, dec)
+        if abs(rv) >= Decimal("1000"):
+            return f"{rv:,.{dec}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        return f"{rv:.{dec}f}".replace(".", ",")
     except (ValueError, TypeError):
         return str(val)
 
@@ -98,7 +112,7 @@ def fsci_vi(val: Any, dec: int = 2) -> str:
         mant = v / (10.0 ** exp)
         if -2 <= exp <= 2:
             return ff(v, dec + 1)
-        mant_s = f"{mant:.{dec}f}".replace(".", ",")
+        mant_s = f"{_rhu(mant, dec):.{dec}f}".replace(".", ",")
         return f"{mant_s}×10^{{{exp}}}"
     except (ValueError, TypeError):
         return str(val)
@@ -111,7 +125,8 @@ def fpct(val: Any, dec: int = 2, already_pct: bool = False) -> str:
         v = float(val) if already_pct else float(val) * 100.0
         if math.isnan(v) or math.isinf(v):
             return "—"
-        return f"{v:.{dec}f}%".replace(".", ",")
+        rv = _rhu(v, dec)
+        return f"{rv:.{dec}f}%".replace(".", ",")
     except (ValueError, TypeError):
         return str(val)
 
@@ -123,8 +138,9 @@ def fdelta(val: Any, dec: int = 2, suffix: str = "%") -> str:
         v = float(val)
         if math.isnan(v) or math.isinf(v):
             return "—"
-        sign = "+" if v > 0 else ""
-        return f"{sign}{v:.{dec}f}{suffix}".replace(".", ",")
+        rv = _rhu(v, dec)
+        sign = "+" if rv > 0 else ""
+        return f"{sign}{rv:.{dec}f}{suffix}".replace(".", ",")
     except (ValueError, TypeError):
         return str(val)
 
@@ -828,6 +844,7 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
             kvc_sig = sig.get("kvcache_centric_vs_load_balancing", {})
             p_out: dict[str, Any] = {
                 "ttft_slo_s": tr_obj.get("ttft_slo_s") or prof_obj.get("ttft_slo_s") or (30.0 if dst_p == "fast25_ref" else 15.0),
+                "transfer_bw_gbps": prof_obj.get("transfer_bw_gbps") or tr_obj.get("transfer_bw_gbps") or (5.0 if dst_p == "congested_pcie" else None),
                 "test_unit": adp_sig.get("test_unit") or kvc_sig.get("test_unit") or "paired_requests",
             }
             for pk, pv in pols.items():
@@ -908,50 +925,77 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
             "e6c_gpu_calibrated": _pack_e6c(e6c_gpu) if e6c_gpu else {},
         }
 
-    # 5. E7 Early Rejection (2.0x overload on fast25_reference)
+    # 5. E7 Early Rejection (fast25_reference 2.0x + 1.5x, AND gpu_calibrated 2.0x)
     raw_e7 = raw.get("exp_e7_early_rejection", {})
     if "profiles" in raw_e7:
-        ov2 = dig(raw_e7, "profiles", "fast25_reference", "2.0x", default={})
-        pols = ov2.get("policies", {})
-        sig = ov2.get("significance_pred_vs_none_goodput") or dig(ov2, "significance", "predictive_er_vs_none", default={}) or {}
-        ov_out: dict[str, Any] = {
-            "test_unit": sig.get("test_unit", "mcnemar_paired_requests"),
-            "p_value": sig.get("p_value", sig.get("mcnemar_p")),
-        }
-        ts_out: dict[str, Any] = {}
-        window_min = 20.0
-        for pk in ("none", "naive_er", "predictive_er"):
-            pv = pols.get(pk, {})
-            ov_out[pk] = {
-                "rejected": _mean_val(pv.get("n_rejected")),
-                "wasted_gpu_s": _mean_val(pv.get("wasted_prefill_gpu_s")),
-                "goodput_rps": _mean_val(pv.get("goodput_rps")),
-                "oscillation_std": pv.get("pd_imbalance_std"),
+        def _pack_e7_slice(
+            ov_obj: dict[str, Any],
+            n_prefill: Optional[int] = None,
+            n_decode: Optional[int] = None,
+        ) -> dict[str, Any]:
+            if not isinstance(ov_obj, dict) or not ov_obj:
+                return {}
+            pols = ov_obj.get("policies", {})
+            sig = ov_obj.get("significance_pred_vs_none_goodput") or dig(ov_obj, "significance", "predictive_er_vs_none", default={}) or {}
+            sig_naive = ov_obj.get("significance_pred_vs_naive_goodput") or {}
+            ov_out: dict[str, Any] = {
+                "test_unit": sig.get("test_unit", "mcnemar_paired_requests"),
+                "p_value": sig.get("p_value", sig.get("mcnemar_p")),
+                "p_value_vs_naive": sig_naive.get("p_value", sig_naive.get("mcnemar_p")),
+                "wasted_prefill_saved_pct": ov_obj.get("wasted_prefill_saved_pct"),
             }
-            ts = pv.get("timeseries_20min") or pv.get("timeseries") or {}
-            if ts and ts.get("prefill_load"):
-                mins = [round(t / 60.0, 2) for t in ts.get("time_s", [])]
-                if mins:
-                    window_min = round(float(ts.get("window_s", max(ts.get("time_s", [1200.0])))) / 60.0, 1)
-                ts_out["minutes"] = mins
-                ts_out[pk] = {
-                    "p_load": ts.get("prefill_load", []),
-                    "d_load": ts.get("decode_load", []),
+            if n_prefill is not None:
+                ov_out["n_prefill"] = int(n_prefill)
+            if n_decode is not None:
+                ov_out["n_decode"] = int(n_decode)
+            ts_out: dict[str, Any] = {}
+            window_min = 20.0
+            for pk in ("none", "naive_er", "predictive_er"):
+                pv = pols.get(pk, {})
+                ov_out[pk] = {
+                    "rejected": _mean_val(pv.get("n_rejected")),
+                    "wasted_gpu_s": _mean_val(pv.get("wasted_prefill_gpu_s")),
+                    "goodput_rps": _mean_val(pv.get("goodput_rps")),
+                    "oscillation_std": pv.get("pd_imbalance_std"),
                 }
-        rej_none = float(ov_out.get("none", {}).get("rejected") or 0)
-        rej_naive = float(ov_out.get("naive_er", {}).get("rejected") or 0)
-        rej_pred = float(ov_out.get("predictive_er", {}).get("rejected") or 0)
-        ov_out["rej_reduction_vs_none_pct"] = ov2.get(
-            "pred_er_vs_baseline_rej_delta_pct",
-            round((rej_pred - rej_none) / max(1.0, rej_none) * 100.0, 2),
-        )
-        ov_out["rej_reduction_vs_naive_pct"] = (
-            round((rej_pred - rej_naive) / max(1.0, rej_naive) * 100.0, 2) if rej_naive > 0 else 0.0
-        )
-        ov_out["window_min"] = window_min
-        if "minutes" in ts_out and all(k in ts_out for k in ("none", "naive_er", "predictive_er")):
-            ov_out["timeseries"] = ts_out
-        out["exp_e7_early_rejection"] = {"fast_mode": bool(raw_e7.get("fast_mode", False)), "overload_2x": ov_out}
+                ts = pv.get("timeseries_20min") or pv.get("timeseries") or {}
+                if ts and ts.get("prefill_load"):
+                    mins = [round(t / 60.0, 2) for t in ts.get("time_s", [])]
+                    if mins:
+                        window_min = round(float(ts.get("window_s", max(ts.get("time_s", [1200.0])))) / 60.0, 1)
+                    ts_out["minutes"] = mins
+                    ts_out[pk] = {
+                        "p_load": ts.get("prefill_load", []),
+                        "d_load": ts.get("decode_load", []),
+                    }
+            rej_none = float(ov_out.get("none", {}).get("rejected") or 0)
+            rej_naive = float(ov_out.get("naive_er", {}).get("rejected") or 0)
+            rej_pred = float(ov_out.get("predictive_er", {}).get("rejected") or 0)
+            ov_out["rej_reduction_vs_none_pct"] = ov_obj.get(
+                "pred_er_vs_baseline_rej_delta_pct",
+                round((rej_pred - rej_none) / max(1.0, rej_none) * 100.0, 2),
+            )
+            ov_out["rej_reduction_vs_naive_pct"] = ov_obj.get(
+                "pred_er_vs_naive_rej_delta_pct",
+                round((rej_pred - rej_naive) / max(1.0, rej_naive) * 100.0, 2) if rej_naive > 0 else 0.0,
+            )
+            ov_out["window_min"] = window_min
+            if "minutes" in ts_out and all(k in ts_out for k in ("none", "naive_er", "predictive_er")):
+                ov_out["timeseries"] = ts_out
+            return ov_out
+
+        ref_e7 = dig(raw_e7, "profiles", "fast25_reference", default={})
+        gpu_e7 = dig(raw_e7, "profiles", "gpu_calibrated", default={})
+        out["exp_e7_early_rejection"] = {
+            "fast_mode": bool(raw_e7.get("fast_mode", False)),
+            "overload_2x": _pack_e7_slice(ref_e7.get("2.0x", {}), n_prefill=8, n_decode=8),
+            "overload_15x": _pack_e7_slice(ref_e7.get("1.5x", {}), n_prefill=8, n_decode=8),
+            "gpu_calibrated_2x": _pack_e7_slice(
+                gpu_e7.get("2.0x", {}),
+                n_prefill=gpu_e7.get("n_prefill"),
+                n_decode=gpu_e7.get("n_decode"),
+            ),
+        }
 
     # 6. Ablations (P:D ratio, extended bandwidth sweep, exact reuse_bw_thresholds, theta_sweep)
     raw_abl = raw.get("exp_ablations", {})
@@ -1003,6 +1047,7 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
             "pd_ratio": pd_rows,
             "bandwidth_gbps": bw_rows,
             "reuse_bw_thresholds": reuse_bw,
+            "layerwise_vs_serialized": raw_abl.get("layerwise_vs_serialized", []),
             "theta_sweep": raw_abl.get("theta_sensitivity_sweep") or raw_abl.get("theta_sweep", []),
             "er_guard_sweep": raw_abl.get("er_guard_sensitivity_sweep") or raw_abl.get("er_guard_sweep", []),
         }
@@ -1195,20 +1240,31 @@ def build_report(
     coupled_tbt = fp.get("coupled_tbt_p99_ms")
     disagg_tbt = fp.get("disagg_tbt_p99_ms")
 
-    # Dynamic sign-aware clauses for Abstract (ZERO bracketed citations in Abstract!)
+    # Dynamic sign-aware clauses for Abstract (ZERO bracketed citations & ZERO nested triple parens!)
     tbt_abs_clause = fmt_transition_vi(coupled_tbt, disagg_tbt, unit="ms", dec=1)
     adp_delta_ref_pct = (
         (float(adp_ttft_ref) - float(kvc_ttft_ref)) / max(1e-6, float(kvc_ttft_ref)) * 100.0
         if (kvc_ttft_ref is not None and adp_ttft_ref is not None)
         else None
     )
-    adp_abs_clause = (
-        f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s ({sign_phrase(adp_delta_ref_pct, dec=1)})"
-        if adp_ttft_ref is not None
-        else ""
-    )
+    if adp_ttft_ref is not None and adp_delta_ref_pct is not None:
+        if abs(adp_delta_ref_pct) < 0.05:
+            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s — tương đương KVCache-centric"
+        elif adp_delta_ref_pct < 0:
+            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s, giảm {ff(abs(adp_delta_ref_pct), 1)}%"
+        else:
+            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s, tăng {ff(adp_delta_ref_pct, 1)}%"
+    else:
+        adp_abs_clause = ""
+
+    if er_red is not None and float(er_red) < -0.05:
+        er_rej_phrase = f"giảm {ff(abs(float(er_red)), 2)}% số yêu cầu bị từ chối"
+    elif er_red is not None and float(er_red) > 0.05:
+        er_rej_phrase = f"tăng {ff(float(er_red), 2)}% số yêu cầu bị từ chối"
+    else:
+        er_rej_phrase = "giữ tương đương số yêu cầu bị từ chối"
     er_abs_clause = (
-        f"từ chối sớm dự đoán thay đổi số yêu cầu từ chối ở mức {sign_phrase(er_red, dec=2)} "
+        f"từ chối sớm dự đoán {er_rej_phrase} "
         f"(so với -14,20% gốc) và {fmt_transition_vi(w_none, w_pred, unit='GPU-giây', dec=1)} công prefill lãng phí"
     )
 
@@ -1455,7 +1511,8 @@ def build_report(
         "Xét mô hình Transformer gồm L_{layer} lớp, chiều ẩn d, tỷ số nhóm truy vấn GQA g_{qa} = "
         "H_{q}/H_{kv}, kích thước kiểu số s byte mỗi tham số (s = 2 cho BF16/FP16, s = 4 cho FP32) "
         "và kích thước khối B_{blk} token. Dung lượng KVCache của một token S_{tok}, của một khối "
-        "S_{blk} và của tiền tố p token S_{KV}(p) = p · S_{tok} được xác định theo Công thức (1):"
+        "S_{blk} và của tiền tố p token S_{KV}(p) = p · S_{tok} được xác định theo Công thức (1):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq1_kvcache_footprint())
     doc.p(
@@ -1463,7 +1520,8 @@ def build_report(
         "(hệ số c_{1} = 4) và phép chiếu tuyến tính bậc một (hệ số c_{2} = 22 theo hiệu chuẩn FAST '25 "
         "cho LLaMA3-70B [6], hoặc c_{2} = 4 + 4/g_{qa} + 6 d_{ff}/d cho kiến trúc SwiGLU chính xác). "
         "Độ trễ prefill thực nghiệm T_{prefill}(n, p) khi tái sử dụng tiền tố dài p (p ≤ n) với bộ "
-        "tham số hồi quy (α, β, γ) đo từ Tầng 1 được cho bởi Công thức (2):"
+        "tham số hồi quy (α, β, γ) đo từ Tầng 1 được cho bởi Công thức (2):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq2_prefill_compute_and_latency())
     doc.p(
@@ -1472,29 +1530,33 @@ def build_report(
         "thông trên tính toán tại Công thức (3) (với nhân tử g_{qa} tác động chung lên cả hai hạng "
         "tử trong mẫu số; khi áp dụng năng lực đỉnh Peak 100% ở p = 8.192, c_{1} = 4, c_{2} = 22, "
         "Công thức (3) tái hiện chính xác ngưỡng 5,86 GB/s trên 8×A800 và 18,57 GB/s trên 8×H800 "
-        "của FAST '25 [6]):"
+        "của FAST '25 [6]):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq3_bandwidth_compute_condition())
     doc.p(
         "Kỹ thuật chồng lấp truyền KVCache theo lớp (Layer-wise Transfer Overlap) tách pha sao chép "
         "tổng thời lượng T_{xfer} chạy bất đồng bộ song song với tính toán T_{prefill}. Theo định "
         "luật Amdahl, lượt truyền của lớp cuối cùng T_{xfer}/L_{layer} không thể chồng lấp với lớp "
-        "kế tiếp, tạo ra chặn dưới vật lý cùng phụ phí điều phối đường ống ε_{pipe} tại Công thức (4):"
+        "kế tiếp, tạo ra chặn dưới vật lý cùng phụ phí điều phối đường ống ε_{pipe} tại Công thức (4):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq4_layerwise_overlap())
     doc.p(
         "Bộ điều phối Conductor chọn nút prefill i nhằm cực tiểu hóa ước lượng TTFT, gồm thời gian "
-        "chờ hàng đợi T_{q}(i), thời gian truyền di chuyển KVCache T_{xfer}(i) khi hàm chỉ thị "
+        "chờ hàng đợi T_{queue}(i), thời gian truyền di chuyển KVCache T_{xfer}(i) khi hàm chỉ thị "
         "𝕀_{mig} kích hoạt, và thời gian tính phần hậu tố với tiền tố hiệu dụng p_{eff} (bằng p_{max} "
         "nếu di chuyển, ngược lại bằng tiền tố cục bộ p_{i}). Mẫu số max(p_{i}, 1) bảo vệ phép chia "
-        "khi nút i chưa có tiền tố trùng (Công thức 5, với ngưỡng di chuyển θ):"
+        "khi nút i chưa có tiền tố trùng (Công thức 5, với ngưỡng di chuyển θ):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq5_kvcache_centric_ttft_migration())
     doc.p(
         "Tại mỗi nút thuộc cụm Decode, tập yêu cầu đang sinh chuỗi A_{d} có kích thước lô b = |A_{d}| "
         "và độ dài ngữ cảnh trung bình l̄_{ctx}. Độ trễ mỗi token TBT tuyến tính theo b và tích "
         "b·l̄_{ctx} (hệ số hồi quy d_{0}, d_{b}, d_{bl}), đồng thời tổng dung lượng KVCache của tập "
-        "A_{d} không được vượt ngân sách VRAM M_{VRAM} (Công thức 6):"
+        "A_{d} không được vượt ngân sách VRAM M_{VRAM} (Công thức 6):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq6_decode_tbt_vram())
     doc.p(
@@ -1502,20 +1564,22 @@ def build_report(
         "lượng kích thước lô decode N̂_{d} tại mốc hoàn tất prefill t + T_{p} (với T_{p} là thời gian "
         "prefill ước tính của yêu cầu mới, t_{r} là mốc bắt đầu decode của yêu cầu r ∈ A_{d}, và "
         "t_{d} là thời lượng decode trung bình đồng nhất). Nếu độ trễ dự báo T̂_{TBT}(N̂_{d}) vượt "
-        "ngưỡng l_{tbt}, yêu cầu bị trả mã từ chối ngay trước pha prefill theo Công thức (7):"
+        "ngưỡng l_{tbt}, yêu cầu bị trả mã từ chối ngay trước pha prefill theo Công thức (7):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq7_predictive_early_rejection())
     doc.p(
         "Hiệu năng tổng thể được lượng hóa bằng năng lực phục vụ đạt chuẩn nghiêm ngặt (Strict "
         "Goodput — số yêu cầu trong tập hoàn tất R_{done} thỏa đồng thời ngưỡng l_{ttft} và l_{tbt} "
         "trên cửa sổ quan sát T_{win}) cùng tỷ lệ trúng tiền tố H(C) tại dung lượng hồ cache C "
-        "(tỷ số tổng độ dài tiền tố trúng p_{r}(C) trên tổng độ dài đầu vào n_{r}, Công thức 8):"
+        "(tỷ số tổng độ dài tiền tố trúng p_{r}(C) trên tổng độ dài đầu vào n_{r}, Công thức 8):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq8_goodput_and_hit_ratio())
 
-    doc.h2("2.5. Hệ đối chứng, thực nghiệm cắt giảm và giao thức thống kê")
+    doc.h2("2.5. Hệ đối chứng, thực nghiệm cắt bỏ và giao thức thống kê")
     doc.p(
-        "Bảy nhóm thí nghiệm (E1–E3b trên GPU thực; E4–E7 và khảo sát cắt giảm trên bộ mô phỏng "
+        "Bảy nhóm thí nghiệm (E1–E3b trên GPU thực; E4–E7 và khảo sát cắt bỏ trên bộ mô phỏng "
         "hiệu chuẩn) đối chứng năm hệ thống: `vLLM-Coupled` [2], `vLLM-ChunkedPrefill` (chia đoạn "
         "512 token theo Sarathi-Serve [5]), `Disagg-LB` (phân tách cân bằng tải không nhận biết "
         "cache), `Mooncake-NoReject` (phân tách KVCache-centric không từ chối sớm) và `Mooncake-Full` "
@@ -1529,7 +1593,7 @@ def build_report(
         "nhóm dữ liệu: (i) các tải Poisson tổng hợp (E6a, E6b) chạy lặp "
         f"n = {n_seeds_synth} hạt giống độc lập (p_{{min}} = 2/2^{{{n_seeds_synth}}} < 0,05); "
         "và (ii) các dấu vết có dấu thời gian cố định (E5, E6c, E7) áp dụng kiểm định Wilcoxon ghép "
-        "cặp trực tiếp theo mã yêu cầu `req_id` (N = 12.031–23.608), tính khoảng tin cậy 95% bằng "
+        "cặp trực tiếp theo mã yêu cầu `req_id` (N = 12.000–23.608), tính khoảng tin cậy 95% bằng "
         "*block-bootstrap* trên cửa sổ liên tục 60 giây nhằm bảo toàn tự tương quan phiên hội thoại, "
         "và dùng kiểm định McNemar / hai tỷ lệ z cho tỷ lệ đạt SLO và tỷ lệ từ chối (ngưỡng α = 0,05)."
     )
@@ -1563,6 +1627,21 @@ def build_report(
             f"thực đo trung bình {ff(e3b_deep, 1)} ms so với {ff(e3b_cold, 1)} ms khi trượt hoàn toàn "
             f"(nhanh hơn {ff(spd_deep, 1)}×)"
         )
+    lw_recs = [r for r in dig(gpu, "e2_layerwise", "records", default=[]) if isinstance(r, dict) and not r.get("oom")]
+    e2_low_snr = bool(lw_recs) and all(float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0 for r in lw_recs)
+    lw_ref_list = [r for r in (abl.get("layerwise_vs_serialized") or []) if r.get("profile") == "fast25_reference"]
+    lw_ref_128k = max((float(r.get("overhead_reduction_x", 0.0)) for r in lw_ref_list), default=None)
+    if e2_low_snr:
+        pf_stds = [float(r.get("prefill_only_std_ms", 0.0)) for r in lw_recs if r.get("prefill_only_std_ms") is not None]
+        fl_ms = [float(r.get("single_layer_floor_ms", 0.0)) for r in lw_recs if r.get("single_layer_floor_ms") is not None]
+        lw_ref_part = f", bổ sung bởi mô hình giải tích 8×A800 ở 128k đạt {ff(lw_ref_128k, 2)}× ≤ 80 lớp" if lw_ref_128k else ""
+        lw_snr_clause = (
+            f" (do thời gian prefill {dtype_short} lớn hơn nhiều so với truyền D2H nên chênh lệch thô ở "
+            f"cả {len(lw_recs)} mốc ngữ cảnh nằm trong nhiễu < 1σ prefill {ff(min(pf_stds), 1)}–{ff(max(pf_stds), 1)} ms "
+            f"và được chặn bởi cận dưới xả lớp cuối T_{{xfer}}/{n_layers} = {ff(min(fl_ms), 2)}–{ff(max(fl_ms), 2)} ms{lw_ref_part})"
+        )
+    else:
+        lw_snr_clause = ""
     doc.p(
         f"Bảng 3 tổng hợp bộ tham số đo thực tế trên {gpu_name} đối với `{primary_model}` "
         f"({dtype_short}). Hồi quy bậc hai cho pha prefill (Công thức 2) đạt R² = "
@@ -1571,7 +1650,7 @@ def build_report(
         f"sao chép KVCache qua bộ nhớ ghim đạt {ff(h2d_pin, 1)} GB/s (H2D) và {ff(d2h_pin, 1)} GB/s "
         f"(D2H), cao hơn {ff(pin_ratio, 2)}× so với bộ nhớ phân trang ({ff(h2d_pag, 1)} GB/s H2D). "
         f"Cơ chế chồng lấp theo lớp trên luồng CUDA riêng ghi nhận tỷ lệ giảm phụ phí lưu trữ cực "
-        f"đại {ff(lw_ratio, 2)}× (tuân thủ chặn trên Amdahl L_{{layer}} = {n_layers}×). Tại thí nghiệm "
+        f"đại {ff(lw_ratio, 2)}× (tuân thủ chặn trên Amdahl L_{{layer}} = {n_layers}×){lw_snr_clause}. Tại thí nghiệm "
         f"nhiễu TBT (E3), độ trễ phân vị P99 {fmt_transition_vi(disagg_tbt, coupled_tbt, unit='ms', dec=1)} "
         f"khi chuyển từ chế độ phân tách sang chế độ ghép chung. Trên tập phát lại tuần tự 100 yêu "
         f"cầu thực từ `conversation_trace.jsonl` (E3b), bộ mô phỏng hiệu chuẩn đạt MAPE = "
@@ -1676,10 +1755,33 @@ def build_report(
         max_height_cm=8.2,
     )
 
-    # Sign-aware E5 prose
+    # Sign-aware E5 prose (report ALL 3 panels: fast25_ref, gpu_calibrated, congested_pcie!)
+    e5_cong = e5.get("congested_pcie", {})
+    cong_bw = e5_cong.get("transfer_bw_gbps", 5.0)
+    cong_kvc = dig(e5_cong, "kvcache_centric", "mean_ttft_s")
+    cong_adp = dig(e5_cong, "kvcache_adaptive", "mean_ttft_s")
+    cong_p = dig(e5_cong, "kvcache_adaptive", "wilcoxon_p")
+    gpu_adp_p = dig(e5_gpu, "kvcache_adaptive", "wilcoxon_p")
+    gpu_adp_delta = (
+        (float(adp_ttft_gpu) - float(kvc_ttft_gpu)) / max(1e-6, float(kvc_ttft_gpu)) * 100.0
+        if (kvc_ttft_gpu is not None and adp_ttft_gpu is not None)
+        else None
+    )
+    cong_adp_delta = (
+        (float(cong_adp) - float(cong_kvc)) / max(1e-6, float(cong_kvc)) * 100.0
+        if (cong_kvc is not None and cong_adp is not None)
+        else None
+    )
     adp_e5_clause = (
         f"Biến thể `KVCache-Adaptive` (Công thức A.2) ghi nhận TTFT trung bình {ff(adp_ttft_ref, 2)} s "
         f"({sign_phrase(adp_delta_ref_pct, dec=2)} so với `KVCache-centric`, {fmt_p_vi(adp_p_ref)})."
+    )
+    cong_e5_clause = (
+        f" Ở kịch bản liên kết tắc nghẽn PCIe ({ff(cong_bw, 0)} GB/s), `KVCache-Adaptive` "
+        f"{fmt_transition_vi(cong_kvc, cong_adp, unit='s', dec=3)} so với `KVCache-centric` "
+        f"({fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)})."
+        if (cong_kvc is not None and cong_adp is not None)
+        else ""
     )
     doc.p(
         f"**Thí nghiệm E5 (Lập lịch Prefill — đối chiếu Hình 8 [1]):** Hình 3 thể hiện phân bố TTFT "
@@ -1692,12 +1794,13 @@ def build_report(
         f"{ff(dig(e5_ref,'kvcache_centric','slo_pct'), 1)}%). {adp_e5_clause} Trên hồ sơ hiệu chuẩn "
         f"GPU (SLO = {ff(slo_gpu_s, 0)} s), thứ tự phân hạng giữa các chiến lược giữ nguyên từ "
         f"{ff(dig(e5_gpu,'random','mean_ttft_s'), 2)} s xuống {ff(kvc_ttft_gpu, 2)} s "
-        f"(`KVCache-centric`) và {ff(adp_ttft_gpu, 2)} s (`KVCache-Adaptive`)."
+        f"(`KVCache-centric`) và {ff(adp_ttft_gpu, 2)} s (`KVCache-Adaptive`, "
+        f"{sign_phrase(gpu_adp_delta, dec=1)}, {fmt_p_vi(gpu_adp_p)}).{cong_e5_clause}"
     )
     doc.figure(
         fig_dir / "fig3_scheduling_fig8.png",
-        "Phân bố TTFT của năm chiến lược lập lịch prefill trên cụm 8P+8D (toolagent_trace) ở hai "
-        "hồ sơ tham chiếu FAST '25 và hiệu chuẩn GPU, đối chiếu mốc Hình 8 [1].",
+        "Phân bố TTFT của năm chiến lược lập lịch prefill trên cụm 8P+8D (toolagent_trace) ở ba "
+        "kịch bản (tham chiếu FAST '25, hiệu chuẩn GPU và liên kết nghẽn PCIe), đối chiếu mốc Hình 8 [1].",
         width_cm=15.3,
         max_height_cm=8.2,
     )
@@ -1731,21 +1834,42 @@ def build_report(
         max_height_cm=8.8,
     )
 
-    doc.h2("3.3. Kiểm soát quá tải (E7) và khảo sát cắt giảm (Ablation)")
+    doc.h2("3.3. Kiểm soát quá tải (E7) và khảo sát cắt bỏ (Ablation)")
+    e7_gpu = e7.get("gpu_calibrated_2x", {})
+    e7_15 = e7.get("overload_15x", {})
     e7_pred_rej_clause = fmt_transition_vi(r_none, r_pred, unit="yêu cầu", is_int=True)
     e7_waste_clause = fmt_transition_vi(w_none, w_pred, unit="GPU-giây", dec=1)
-    e7_osc_clause = fmt_transition_vi(osc_naive, osc_pred, unit="", dec=3)
+    e7_osc_clause = fmt_transition_vi(osc_naive, osc_pred, unit="", dec=4)
+    e7_gpu_clause = ""
+    if e7_gpu and dig(e7_gpu, "none", "rejected") is not None:
+        g_np = e7_gpu.get("n_prefill")
+        g_nd = e7_gpu.get("n_decode")
+        g_cfg = f"{g_np}P+{g_nd}D" if (g_np and g_nd) else "hiệu chuẩn GPU"
+        g_rn = dig(e7_gpu, "none", "rejected")
+        g_rna = dig(e7_gpu, "naive_er", "rejected")
+        g_rp = dig(e7_gpu, "predictive_er", "rejected")
+        g_red = e7_gpu.get("rej_reduction_vs_none_pct")
+        g_sav = e7_gpu.get("wasted_prefill_saved_pct")
+        g_gp = dig(e7_gpu, "predictive_er", "goodput_rps")
+        g_osc_na = dig(e7_gpu, "naive_er", "oscillation_std")
+        g_osc_pr = dig(e7_gpu, "predictive_er", "oscillation_std")
+        e7_gpu_clause = (
+            f" Trên hồ sơ hiệu chuẩn GPU ({g_cfg}, quá tải 2×), số từ chối biến thiên từ {fi(g_rn)} "
+            f"(cơ sở) sang {fi(g_rna)} (`Naive-ER`) và {fi(g_rp)} (`Predictive-ER`, {fdelta(g_red, 2)}), "
+            f"tiết kiệm {ff(g_sav, 2)}% công prefill lãng phí với Goodput đạt {ff(g_gp, 2)} req/s "
+            f"và σ(D) {fmt_transition_vi(g_osc_na, g_osc_pr, unit='', dec=4)}."
+        )
     doc.p(
         f"**Thí nghiệm E7 (Từ chối sớm dự đoán — đối chiếu Bảng 3 và Hình 9 [1]):** Dưới lưu lượng "
         f"quá tải 2× trên cụm 8P+8D (`toolagent_trace`, cửa sổ quan sát {ff(e7_win_min, 0)} phút, "
         f"Hình 5), hệ cơ sở không từ chối sớm loại bỏ {fi(r_none)} yêu cầu với công prefill lãng phí "
         f"{ff(w_none, 1)} GPU-giây và năng lực đạt chuẩn {ff(dig(e7_ov,'none','goodput_rps'), 2)} "
         f"req/s. Chính sách `Naive-ER` ghi nhận {fi(r_naive)} yêu cầu bị từ chối, công lãng phí "
-        f"{ff(w_naive, 1)} GPU-giây và độ lệch chuẩn mất cân bằng tải P/D bằng {ff(osc_naive, 3)}. "
+        f"{ff(w_naive, 1)} GPU-giây và độ lệch chuẩn tải cụm Decode σ(D) bằng {ff(osc_naive, 4)}. "
         f"Chính sách `Predictive-ER` (Công thức 7) làm số yêu cầu bị từ chối {e7_pred_rej_clause} "
         f"({fdelta(er_red, 2)} so với cơ sở; {fdelta(er_red_naive, 2)} so với `Naive-ER`), công "
-        f"prefill lãng phí {e7_waste_clause}, độ lệch chuẩn mất cân bằng tải {e7_osc_clause} và "
-        f"năng lực phục vụ đạt {ff(dig(e7_ov,'predictive_er','goodput_rps'), 2)} req/s."
+        f"prefill lãng phí {e7_waste_clause}, độ lệch chuẩn tải Decode σ(D) {e7_osc_clause} và "
+        f"năng lực phục vụ đạt {ff(dig(e7_ov,'predictive_er','goodput_rps'), 2)} req/s.{e7_gpu_clause}"
     )
     doc.figure(
         fig_dir / "fig5_early_rejection_fig9.png",
@@ -1755,27 +1879,35 @@ def build_report(
         max_height_cm=8.8,
     )
 
-    # Dynamic ablation summary (best P:D config & bandwidth transition)
+    # Dynamic ablation summary (best P:D config & honest full bandwidth trajectory)
     pd_list = abl.get("pd_ratio", [])
     best_pd = max(pd_list, key=lambda r: float(r.get("goodput_rps", 0.0)), default={})
     bw_list = abl.get("bandwidth_gbps", [])
     bw_min_pt = bw_list[0] if bw_list else {}
     bw_max_pt = bw_list[-1] if bw_list else {}
+    bw_mid_pt = next((r for r in bw_list if abs(float(r.get("bw_gbps", 0)) - 12.5) < 0.2), None)
+    bw_knee_pt = next((r for r in bw_list if abs(float(r.get("bw_gbps", 0)) - 25.0) < 0.2), None)
+    bw_mid_str = ""
+    if bw_mid_pt and bw_knee_pt:
+        bw_mid_str = (
+            f" (rơi mạnh qua mốc ngưỡng 5,86 GB/s xuống {ff(bw_mid_pt.get('ttft_mean_s'), 2)} s ở 12,5 GB/s "
+            f"và {ff(bw_knee_pt.get('ttft_mean_s'), 2)} s ở 25 GB/s)"
+        )
     doc.p(
-        f"**Khảo sát cắt giảm (Ablation):** Hình 6 trình bày ảnh hưởng của tỷ lệ nút P:D trên 8 nút "
+        f"**Khảo sát cắt bỏ (Ablation):** Hình 6 trình bày ảnh hưởng của tỷ lệ nút P:D trên 8 nút "
         f"(1P+7D tới 7P+1D), băng thông liên kết ({ff(bw_min_pt.get('bw_gbps', 1.0), 1)} tới "
         f"{ff(bw_max_pt.get('bw_gbps', 190.0), 0)} GB/s) và đồ thị hiệu chuẩn TTFT (E3b). Cấu hình "
         f"đạt năng lực phục vụ cực đại trên dấu vết `toolagent` là **{best_pd.get('config', '4P+4D')}** "
         f"({ff(best_pd.get('goodput_rps'), 2)} req/s), trong khi 1P+7D bị giới hạn ở pha prefill và "
         f"7P+1D bị giới hạn ở pha decode. Khi băng thông liên kết tăng từ "
         f"{ff(bw_min_pt.get('bw_gbps', 1.0), 1)} GB/s lên {ff(bw_max_pt.get('bw_gbps', 190.0), 0)} "
-        f"GB/s, TTFT trung bình {fmt_transition_vi(bw_min_pt.get('ttft_mean_s'), bw_max_pt.get('ttft_mean_s'), unit='s', dec=2)} "
-        f"và năng lực phục vụ {fmt_transition_vi(bw_min_pt.get('goodput_rps'), bw_max_pt.get('goodput_rps'), unit='req/s', dec=2)}, "
-        f"tiến tới vùng bão hòa từ mốc 25–50 GB/s (số liệu chi tiết tại Phụ lục B)."
+        f"GB/s, TTFT trung bình {fmt_transition_vi(bw_min_pt.get('ttft_mean_s'), bw_max_pt.get('ttft_mean_s'), unit='s', dec=2)}"
+        f"{bw_mid_str}, còn năng lực phục vụ {fmt_transition_vi(bw_min_pt.get('goodput_rps'), bw_max_pt.get('goodput_rps'), unit='req/s', dec=2)}, "
+        f"tiến tới vùng bão hòa từ mốc 25–50 GB/s (số liệu chi tiết tại Bảng B.3 và Bảng B.4)."
     )
     doc.figure(
         fig_dir / "fig6_ablations_sensitivity.png",
-        "Khảo sát cắt giảm: độ nhạy tỷ lệ P:D, đường cong băng thông liên kết qua điểm ngưỡng Công "
+        "Khảo sát cắt bỏ: độ nhạy tỷ lệ P:D, đường cong băng thông liên kết qua điểm ngưỡng Công "
         "thức (3) và tương quan hiệu chuẩn TTFT giữa mô phỏng với đo đạc GPU thực (E3b).",
         width_cm=15.3,
         max_height_cm=7.8,
@@ -1802,9 +1934,9 @@ def build_report(
         headers=["Thực nghiệm", "Nguồn gốc", "Bài báo gốc [1, 6]", "Tái lập (Nhóm 09)", "Sai khác (Δ)"],
         rows=table4_rows,
         widths_cm=[2.6, 2.2, 3.6, 4.3, 2.8],
-        font_size=8.8,
+        font_size=8.7,
         col_alignments=[WD_ALIGN_PARAGRAPH.LEFT] * 5,
-        pad_tb=30,
+        pad_tb=22,
     )
 
     # -----------------------------------------------------------------
@@ -1831,7 +1963,7 @@ def build_report(
     )
     kv_scale_ratio = 320.0 / max(1.0, kv_kib)
 
-    # Conditional E2 bullet so prose NEVER contradicts measured lw_ratio vs 8.6x!
+    # Conditional E2 bullet so prose NEVER contradicts measured lw_ratio vs 8.6x (and discloses S2-C5 low-SNR cleanly)
     if lw_ratio is not None and float(lw_ratio) < 8.6:
         e2_reason = (
             f"Ở E2, bài báo gốc giảm phụ phí tới 8,60× tại 128k trên mạng RDMA tốc độ cao, trong "
@@ -1841,12 +1973,21 @@ def build_report(
             f"T_{{xfer}}/L_{{layer}} chiếm tỷ trọng lớn hơn, đặt trần cho hệ số giảm phụ phí."
         )
     else:
+        snr_disc = (
+            " Trên phần cứng đo thực tế, do thời gian prefill vượt trội so với truyền D2H nên độ chênh "
+            "thô chồng lấp nằm trong vùng nhiễu nền < 1σ và được xác thực chéo bằng đường cong giải tích "
+            f"8×A800 ở 128k ({ff(lw_ref_128k, 2)}× ≤ 80 lớp)."
+            if (e2_low_snr and lw_ref_128k)
+            else ""
+        )
         e2_reason = (
             f"Ở E2, bài báo gốc đạt 8,60× tại 128k trên cụm 8×A800/RDMA (L_{{layer}} = 80), trong "
             f"khi đo đạc trên {gpu_name} ({primary_short}, L_{{layer}} = {n_layers}) ghi nhận "
             f"{ff(lw_ratio, 2)}×. Theo Công thức (4), hệ số giảm phụ phí luôn bị chặn chặt bởi định "
-            f"luật Amdahl ở mức không vượt quá L_{{layer}} = {n_layers}× và phụ thuộc tỷ lệ giữa "
-            f"T_{{prefill}} với T_{{xfer}} trên băng thông PCIe thực đo ({ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s)."
+            f"luật Amdahl ở mức không vượt quá L_{{layer}} = {n_layers}×.{snr_disc} "
+            "Trong khảo sát băng thông (Bảng B.4), TTFT giảm đột ngột ngay khi băng thông vượt ngưỡng "
+            "Công thức (3) (5,86 GB/s) rồi bão hòa từ 25–50 GB/s khi nút cổ chai chuyển sang năng lực "
+            "tính toán và nhịp xả của cụm Decode."
         )
 
     doc.p(
@@ -1884,10 +2025,16 @@ def build_report(
     )
     doc.bullet(
         "**(4) Mô phỏng sự kiện rời rạc hiệu chuẩn so với cụm vật lý 16–20×8 GPU:** Bộ mô phỏng "
-        f"tái hiện chính xác hành vi hàng đợi, va chạm cache và dao động tải P/D (MAPE = "
-        f"{ff(cal_mape, 2)}%, R² = {ff(cal_r2, 4)}), song không chứa nhiễu ngẫu nhiên ở tầng hệ điều "
-        "hành, tranh chấp chuyển mạch RDMA hoặc tắc nghẽn PCIe đa GPU, nên độ rộng đuôi P99 trong "
-        "E5 và E6c gọn hơn nhẹ so với đồ thị đo trên cụm vật lý [1]."
+        f"tái hiện nhất quán hành vi hàng đợi, va chạm cache và dao động tải cụm Decode σ(D) (MAPE = "
+        f"{ff(cal_mape, 2)}%, R² = {ff(cal_r2, 4)}), song không chứa nhiễu tầng hệ điều hành hay "
+        "tranh chấp chuyển mạch RDMA nên đuôi P99 trong E5/E6c gọn hơn cụm vật lý [1]. Ở E6a/E6b, "
+        "độ lợi Goodput so với `vLLM-Coupled` lớn hơn mốc tiền in do ràng buộc TBT SLO nghiêm ngặt "
+        "làm hệ ghép chung suy giảm mạnh khi ngữ cảnh dài, trong khi `vLLM-Chunked` đạt mức trung "
+        "gian nhờ chia nhỏ prefill nhưng vẫn chịu giới hạn ghép chung khi ngữ cảnh kéo dài. Ở E7, "
+        "`Predictive-ER` phát huy rõ khi cụm Decode bão hòa nặng (quá tải 2× trên cả `8P+8D` và hồ "
+        "sơ hiệu chuẩn GPU `29P+8D`, đồng thời giảm từ chối so với `Naive-ER` và cắt 47–65% công "
+        "prefill lãng phí); chỉ ở quá tải nhẹ (1,5×) độ bảo thủ của dự phóng tải tương lai mới làm "
+        "tăng nhẹ tỷ lệ từ chối sớm so với `Naive-ER` trong khi vẫn giảm mạnh công lãng phí."
     )
     doc.bullet(
         "**(5) Sai khác phiên bản bài báo gốc (2407.00079v5 so với FAST '25):** Ba dấu vết công khai "
@@ -1906,16 +2053,18 @@ def build_report(
     gpu_adp_p = dig(e5_gpu, "kvcache_adaptive", "wilcoxon_p")
     if cong_kvc is not None and cong_adp is not None and float(cong_adp) < float(cong_kvc):
         gpu_win_txt = ""
-        if kvc_ttft_gpu and adp_ttft_gpu and float(adp_ttft_gpu) < float(kvc_ttft_gpu):
+        if kvc_ttft_gpu and adp_ttft_gpu:
             gpu_drop = (float(adp_ttft_gpu) - float(kvc_ttft_gpu)) / float(kvc_ttft_gpu) * 100.0
-            gpu_win_txt = (
-                f" và trên hồ sơ hiệu chuẩn GPU ({ff(kvc_ttft_gpu, 2)} s xuống {ff(adp_ttft_gpu, 2)} s, "
-                f"{fdelta(gpu_drop, 1)}, {fmt_p_vi(gpu_adp_p)})"
-            )
+            if gpu_drop <= -0.1:
+                gpu_win_txt = (
+                    f" và trên hồ sơ hiệu chuẩn GPU ({ff(kvc_ttft_gpu, 2)} s xuống {ff(adp_ttft_gpu, 2)} s, "
+                    f"{fdelta(gpu_drop, 1)}, {fmt_p_vi(gpu_adp_p)})"
+                )
         cong_clause = (
-            f"trên chế độ liên kết tắc nghẽn PCIe ({ff(cong_kvc, 3)} s xuống {ff(cong_adp, 3)} s, "
-            f"{fmt_p_vi(cong_p)} theo kiểm định Wilcoxon ghép cặp){gpu_win_txt}, trong khi giữ tương "
-            f"đương ngưỡng cố định trên mạng RDMA 87 GB/s ít nghẽn ({sign_phrase(adp_delta_ref_pct, dec=2)}, "
+            f"trên chế độ liên kết tắc nghẽn PCIe {ff(cong_bw, 0)} GB/s ({ff(cong_kvc, 3)} s xuống "
+            f"{ff(cong_adp, 3)} s, {fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)} theo kiểm định "
+            f"Wilcoxon ghép cặp){gpu_win_txt}, trong khi giữ tương đương ngưỡng cố định trên mạng "
+            f"RDMA 87 GB/s và hồ sơ GPU không nghẽn ({sign_phrase(adp_delta_ref_pct, dec=2)}, "
             f"{fmt_p_vi(adp_p_ref)})."
         )
         adp_disc = f"Thứ hai, đối chiếu thực nghiệm biến thể `KVCache-Adaptive` (Công thức A.2) phân định rõ miền hiệu quả: quy tắc thích nghi giảm TTFT có ý nghĩa thống kê {cong_clause}"
@@ -2006,7 +2155,8 @@ def build_report(
     doc.p(
         "Điều kiện truyền KVCache tiền tố dài p nhanh hơn tính toán lại tương đương bất đẳng thức "
         "tại Công thức (A.1), trong đó thừa số L_{layer}·d·p triệt tiêu đồng thời ở hai vế và nhân "
-        "tử g_{qa} tác động chung lên toàn bộ biểu thức (c_{1}p + c_{2}d):"
+        "tử g_{qa} tác động chung lên toàn bộ biểu thức (c_{1}p + c_{2}d):",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq_app1_bg_derivation(), appendix=True)
 
@@ -2077,13 +2227,18 @@ def build_report(
     doc.p(
         "Công thức (A.2) định nghĩa ngưỡng di chuyển thích nghi θ_{adapt}(t) từ ngưỡng gốc θ_{0}, "
         "hệ số khuếch đại λ, hàng đợi truyền mạng Q_{net}(t), băng thông hiệu dụng B_{eff} và thời "
-        "gian prefill trung bình T_{prefill}. Công thức (A.3) xác định kích thước khối tối ưu lý "
+        "gian prefill trung bình T_{prefill}; Công thức (A.3) xác định kích thước khối tối ưu lý "
         "thuyết B_{blk}^{*} từ độ dài trung bình yêu cầu n_{req}, phụ phí thông điệp cố định t_{msg} "
-        "và hệ số chi phí phân mảnh khối đuôi τ. Công thức (A.4) xác định MAPE và R² trên N yêu cầu "
-        "với giá trị thực đo y_{i}, dự báo ŷ_{i} và trung bình mẫu ȳ:"
+        "và hệ số chi phí phân mảnh khối đuôi τ:",
+        keep_with_next=True,
     )
     doc.equation(*OM.eq_app2_adaptive_threshold(), appendix=True)
     doc.equation(*OM.eq_app3_optimal_block_size(), appendix=True)
+    doc.p(
+        "Độ chính xác hiệu chuẩn giữa thời gian dự báo ŷ_{i} và giá trị thực đo y_{i} trên N yêu "
+        "cầu (với trung bình mẫu ȳ) được đánh giá bằng MAPE và hệ số xác định R² tại Công thức (A.4):",
+        keep_with_next=True,
+    )
     doc.equation(*OM.eq_app4_calibration_metrics(), appendix=True)
 
     doc.h2("A.3. Giả mã Thuật toán lập lịch KVCache-centric và Từ chối sớm dự đoán")
@@ -2113,7 +2268,7 @@ Input: Request r arriving at t, active decode set A_d(t), mean decode duration t
     # -----------------------------------------------------------------
     doc.h1("PHỤ LỤC B. BẢNG SỐ LIỆU THỰC NGHIỆM CHI TIẾT")
     doc.p(
-        "Phụ lục này cung cấp số liệu đầy đủ cho các biểu đồ E4, E5 và khảo sát cắt giảm tỷ lệ "
+        "Phụ lục này cung cấp số liệu đầy đủ cho các biểu đồ E4, E5 và khảo sát cắt bỏ tỷ lệ "
         "P:D / băng thông liên kết."
     )
 
@@ -2218,7 +2373,7 @@ Input: Request r arriving at t, active decode set A_d(t), mean decode duration t
     ]
     if pd_rows:
         doc.table(
-            caption="Khảo sát cắt giảm tỷ lệ phân bổ nút Prefill : Decode trên cụm 8 nút (toolagent_trace)",
+            caption="Khảo sát cắt bỏ tỷ lệ phân bổ nút Prefill : Decode trên cụm 8 nút (toolagent_trace)",
             headers=["Cấu hình cụm", "Goodput (req/s)", "TTFT P90 (s)", "TBT P90 (ms)", "Nút cổ chai"],
             rows=pd_rows,
             widths_cm=[2.8, 3.2, 3.0, 3.0, 3.5],

@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Demo Tương Tác · Tái lập Mooncake (USENIX FAST '25) — Nhóm 09</title>
+<style>
+  :root {
+    --ground: #F5F1E8;
+    --wash: #ECE7DA;
+    --card: #FDFBF7;
+    --rule: #C9C2B0;
+    --teal: #0F4C5C;
+    --teal-soft: #E0ECEF;
+    --rust: #A8554E;
+    --rust-soft: #F4E4E2;
+    --ink: #1A1A1A;
+    --body: #2B2B2B;
+    --mute: #5C5C5C;
+    --ok: #1E6B52;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Cambria, Georgia, serif;
+    background: var(--ground);
+    color: var(--ink);
+    line-height: 1.48;
+  }
+  header {
+    background: var(--teal);
+    color: #F5F1E8;
+    padding: 14px 24px;
+    border-bottom: 3px solid var(--ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { font-size: 19px; letter-spacing: 0.2px; }
+  header .sub { font-size: 12.5px; opacity: 0.92; margin-top: 2px; }
+  .badge-row { display: flex; gap: 7px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 3px;
+    background: rgba(245, 241, 232, 0.16);
+    border: 1px solid rgba(245, 241, 232, 0.45);
+  }
+  .badge.warn { background: var(--rust); border-color: #fff; }
+  /* Single-row 5-tab navigation at 1280px+ (D-C9) */
+  nav {
+    display: flex;
+    gap: 6px;
+    padding: 8px 24px;
+    background: var(--wash);
+    border-bottom: 1px solid var(--rule);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  nav button {
+    flex: 1 1 0;
+    white-space: nowrap;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+    padding: 7px 11px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  nav button:hover { border-color: var(--teal); color: var(--teal); }
+  nav button.active {
+    background: var(--teal);
+    color: #F5F1E8;
+    border-color: var(--teal);
+  }
+  main { max-width: 1320px; margin: 0 auto; padding: 16px 24px 36px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+  .grid-2-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 960px) {
+    .grid-2, .grid-2-eq, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    nav { flex-wrap: wrap; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 14px 16px;
+  }
+  .card h2 {
+    font-size: 15.5px;
+    color: var(--teal);
+    margin-bottom: 9px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--wash);
+  }
+  .card h3 { font-size: 13.5px; color: var(--ink); margin: 10px 0 6px; }
+  .kpi {
+    background: var(--wash);
+    border-left: 4px solid var(--teal);
+    padding: 10px 12px;
+    border-radius: 4px;
+  }
+  .kpi.rust { border-left-color: var(--rust); }
+  .kpi .val { font-size: 23px; font-weight: 700; color: var(--teal); line-height: 1.15; }
+  .kpi.rust .val { color: var(--rust); }
+  .kpi .lbl { font-size: 12px; font-weight: 700; color: var(--ink); margin-top: 3px; }
+  .kpi .sub { font-size: 11.5px; color: var(--mute); margin-top: 2px; }
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    background: var(--wash);
+    padding: 10px 14px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+  }
+  .ctrl-group { display: flex; flex-direction: column; gap: 4px; min-width: 160px; flex: 1; }
+  .ctrl-group label { font-size: 12px; font-weight: 700; color: var(--ink); }
+  input[type=range] { accent-color: var(--teal); cursor: pointer; }
+  select, .btn {
+    padding: 6px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--card);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--teal); color: #F5F1E8; border-color: var(--teal); }
+  .btn.danger { background: var(--rust); color: #F5F1E8; border-color: var(--rust); }
+  .verdict {
+    padding: 9px 12px;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-top: 8px;
+  }
+  .verdict.ok { background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal); }
+  .verdict.bad { background: var(--rust-soft); color: var(--rust); border: 1px solid var(--rust); }
+  svg { width: 100%; height: auto; display: block; }
+  .stream-box {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #FFFDF9;
+  }
+  .stream-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; gap: 8px; flex-wrap: wrap; }
+  .tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 46px;
+    align-items: center;
+  }
+  .tok {
+    padding: 3px 7px;
+    border-radius: 3px;
+    font-size: 12px;
+    font-family: Consolas, monospace;
+    background: var(--teal-soft);
+    color: var(--teal);
+    border: 1px solid #B9D4DC;
+  }
+  .tok.stall {
+    background: var(--rust);
+    color: #fff;
+    border-color: #7D332D;
+    font-weight: 700;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+  th, td { border: 1px solid var(--rule); padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--teal); color: #F5F1E8; font-weight: 700; }
+  tr:nth-child(even) td { background: var(--wash); }
+  .delta-col { color: var(--rust); font-weight: 600; }
+  .bar-row { display: flex; align-items: center; gap: 9px; margin: 6px 0; font-size: 12.5px; }
+  .bar-lbl { width: 180px; font-weight: 600; flex-shrink: 0; }
+  .bar-track { flex: 1; height: 20px; background: var(--wash); border-radius: 3px; overflow: hidden; border: 1px solid var(--rule); }
+  .bar-fill { height: 100%; background: var(--teal); transition: width 0.25s ease; }
+  .bar-fill.rust { background: var(--rust); }
+  .bar-val { width: 104px; text-align: right; font-weight: 700; font-family: Consolas, monospace; flex-shrink: 0; }
+  .note { font-size: 12px; color: var(--mute); margin-top: 7px; }
+  .inspector-box {
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 8px 11px;
+    font-size: 12px;
+    font-family: Consolas, monospace;
+    margin-top: 8px;
+  }
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--mute);
+    padding: 12px;
+    border-top: 1px solid var(--rule);
+    background: var(--wash);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Demo Tương Tác · Tái lập Thực nghiệm Mooncake (USENIX FAST '25)</h1>
+    <div class="sub" id="hdr-meta">Nhóm 09 · Lớp 22T_Nhat1 · Các Hệ Thống Thông Minh (K22) · GVHD: TS. Ninh Khánh Duy</div>
+  </div>
+  <div class="badge-row" id="hdr-badges"></div>
+</header>
+
+<nav>
+  <button class="active" data-tab="t1">1. GPU &amp; Điều kiện B/G (E1–E3b)</button>
+  <button data-tab="t2">2. Sốc TBT &amp; E2E (E3, E6)</button>
+  <button data-tab="t3">3. Cache &amp; Lập lịch (E4–E5)</button>
+  <button data-tab="t4">4. Từ chối Sớm 2× (E7)</button>
+  <button data-tab="t5">5. Đối chiếu &amp; Ablation</button>
+</nav>
+
+<main>
+  <!-- TAB 1 -->
+  <section class="panel active" id="t1">
+    <div class="grid-4" id="t1-kpis"></div>
+    <div class="ctrl-row">
+      <div class="ctrl-group">
+        <label for="s-ctx">Độ dài ngữ cảnh n: <span id="v-ctx">16.384</span> token</label>
+        <input id="s-ctx" type="range" min="1024" max="32768" step="1024" value="16384" />
+      </div>
+      <div class="ctrl-group">
+        <label for="s-hit">Tỷ lệ trúng tiền tố p/n: <span id="v-hit">50%</span></label>
+        <input id="s-hit" type="range" min="0" max="90" step="10" value="50" />
+      </div>
+      <div class="ctrl-group" style="flex:1.4;">
+        <label for="s-hw">Cấu hình kiểm chứng Công thức (3) &amp; Băng thông liên kết</label>
+        <select id="s-hw"></select>
+      </div>
+      <div class="ctrl-group" style="max-width:215px;">
+        <label for="s-mfu">Chế độ tính năng lực G</label>
+        <select id="s-mfu">
+          <option value="1.0">Peak 100% (Mốc FAST '25)</option>
+          <option value="0.45">MFU 45% (Thực tế vận hành)</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="card">
+        <h2>Độ trễ Prefill hiệu chuẩn GPU (E1) &amp; Tái sử dụng theo liên kết đã chọn</h2>
+        <div id="svg-prefill"></div>
+        <div class="note" id="prefill-note"></div>
+      </div>
+      <div class="card">
+        <h2>Kiểm chứng Điều kiện B_link/G (Công thức 3) &amp; Truyền KVCache (E2)</h2>
+        <div id="bg-bars"></div>
+        <div id="bg-verdict" class="verdict ok"></div>
+        <h3>Băng thông truyền KVCache thực đo (Pinned vs Pageable)</h3>
+        <div id="xfer-bars"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Kiểm chứng Hiệu chuẩn E3b: TTFT Thực đo GPU vs Bộ Mô phỏng (100 yêu cầu tuần tự)</h2>
+      <div class="grid-2">
+        <div>
+          <div id="svg-e3b"></div>
+        </div>
+        <div>
+          <div class="grid-2-eq" id="e3b-kpis" style="margin-bottom:8px;"></div>
+          <div class="inspector-box" id="e3b-inspect">Di chuột hoặc nhấp vào một điểm trên đồ thị bên trái để kiểm tra sai số từng yêu cầu thực tế (input_len, prefix_hit, H2D, assemble, % error).</div>
+          <div class="note">Tách riêng thời gian sao chép H2D và thời gian ghép tensor để kiểm định sai số từng yêu cầu (MAPE, phân vị P95 và sai số cực đại).</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2 -->
+  <section class="panel" id="t2">
+    <div class="ctrl-row">
+      <button class="btn primary" id="btn-stream-toggle">▶ Chạy mô phỏng dòng Token</button>
+      <button class="btn danger" id="btn-inject-prefill">⚡ Tiêm Prefill 8.192 token ngay</button>
+      <button class="btn" id="btn-stream-reset">↺ Đặt lại</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+        <label for="s-e6-prof" style="font-size:12px;font-weight:700;">Hồ sơ E6c:</label>
+        <select id="s-e6-prof">
+          <option value="e6c_real_trace">FAST '25 Reference (20 nút)</option>
+          <option value="e6c_gpu_calibrated">GPU-Calibrated (20 nút)</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Trình diễn Thời gian thực: Sinh Token (vLLM Ghép chung vs Mooncake Phân tách)</h2>
+        <div class="stream-box">
+          <div class="stream-head">
+            <strong>vLLM-Coupled (Prefill &amp; Decode chung GPU)</strong>
+            <span id="coupled-stat" style="font-family:Consolas,monospace;font-size:12.5px;color:var(--rust);font-weight:700;">TBT P99 thực đo: -- ms</span>
+          </div>
+          <div class="tokens" id="tok-coupled"></div>
+        </div>
+        <div class="stream-box">
+          <div class="stream-head">
+            <strong>Mooncake Disaggregated (Decode cô lập + KV H2D bất đồng bộ)</strong>
+            <span id="disagg-stat" style="font-family:Consolas,monospace;font-size:12.5px;color:var(--teal);font-weight:700;">TBT P99 thực đo: -- ms</span>
+          </div>
+          <div class="tokens" id="tok-disagg"></div>
+        </div>
+        <div class="note">Nhịp sinh token dùng bộ định thời bất đồng bộ thực theo độ trễ TBT đo được: khi nhấn <strong>Tiêm Prefill</strong>, luồng vLLM-Coupled thực sự bị treo theo thời gian thực trước khi phát tiếp từ bị chặn (không rơi mất token), còn Mooncake tiếp tục mượt mà.</div>
+      </div>
+      <div class="card">
+        <h2>Đánh giá Đầu–cuối E6c (10P+10D vs vLLM-Chunked vs vLLM-Coupled)</h2>
+        <div id="e6-bars"></div>
+        <div class="verdict ok" id="e6-verdict"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3 -->
+  <section class="panel" id="t3">
+    <div class="ctrl-row">
+      <div class="ctrl-group">
+        <label for="s-trace">Tập dấu vết FAST '25 (B = 512 token)</label>
+        <select id="s-trace">
+          <option value="toolagent">toolagent_trace.jsonl (23.608 req)</option>
+          <option value="conversation">conversation_trace.jsonl (12.031 req)</option>
+          <option value="synthetic">synthetic_trace.jsonl (3.993 req)</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <label for="s-cap">Dung lượng hồ Cache C: <span id="v-cap">30k</span> khối</label>
+        <input id="s-cap" type="range" min="0" max="6" step="1" value="3" />
+      </div>
+      <div class="ctrl-group">
+        <label for="s-prof">Hồ sơ phần cứng E5 (8P+8D)</label>
+        <select id="s-prof">
+          <option value="fast25_ref">FAST '25 Reference (87 GB/s RDMA · Hình 8)</option>
+          <option value="gpu_calibrated">GPU-Calibrated (hiệu chuẩn GPU thực)</option>
+          <option value="congested_pcie">Congested PCIe (10 GB/s · Proposal C)</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>E4 · Chính sách Đẩy khối Cache (LRU vs LFU vs LengthAware vs Bảng 1)</h2>
+        <div id="svg-cache"></div>
+        <div id="cache-detail" class="note"></div>
+      </div>
+      <div class="card">
+        <h2>E5 · Lập lịch Prefill 8P+8D (KVCache-Centric vs KVCache-Adaptive)</h2>
+        <div id="sched-bars"></div>
+        <div class="verdict ok" id="sched-note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4 -->
+  <section class="panel" id="t4">
+    <div class="ctrl-row">
+      <div class="ctrl-group" style="max-width:380px;">
+        <label for="s-er">Chế độ hiển thị Quá tải 2× (8P+8D · toolagent_trace)</label>
+        <select id="s-er">
+          <option value="compare">So sánh song song: Naive ER vs Prediction-Based ER ★</option>
+          <option value="predictive_er">Prediction-Based Early Rejection (Mooncake §7.4)</option>
+          <option value="naive_er">Naive Early Rejection (tải tức thời — gây dao động)</option>
+          <option value="none">Baseline (Không từ chối sớm — lãng phí GPU prefill)</option>
+        </select>
+      </div>
+      <div style="font-size:12.5px;color:var(--body);flex:2;">
+        Chế độ <strong>So sánh song song</strong> hiển thị đồng thời dao động ngược pha P/D của <em>Naive ER</em> (trái) và đường tải ổn định của <em>Prediction-Based ER</em> (phải) trên đúng khoảng thời gian thực đo.
+      </div>
+    </div>
+    <div class="grid-3" id="er-kpis"></div>
+    <div class="card">
+      <h2 id="er-chart-title">Diễn biến tải cụm Prefill (xanh) và Decode (đỏ) dưới quá tải 2×</h2>
+      <div id="svg-er"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5 -->
+  <section class="panel" id="t5">
+    <div class="card" style="margin-bottom:16px;">
+      <h2>Đối chiếu Trực tiếp 7 Thực nghiệm: Bài báo gốc Mooncake [1, 6] vs Tái lập Nhóm 09</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Thực nghiệm</th>
+              <th>Nguồn gốc</th>
+              <th>Bài báo gốc [1, 6]</th>
+              <th>Kết quả Tái lập (Nhóm 09)</th>
+              <th>Sai khác (Δ)</th>
+            </tr>
+          </thead>
+          <tbody id="comp-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <h2 style="margin:0;border:none;padding:0;">Khảo sát Cắt giảm: P:D (8 nút) &amp; Băng thông</h2>
+          <select id="s-bw-metric" style="font-size:12px;padding:4px 8px;">
+            <option value="ttft">Hiển thị: TTFT TB (s)</option>
+            <option value="goodput">Hiển thị: Goodput (req/s)</option>
+          </select>
+        </div>
+        <div id="abl-bars"></div>
+      </div>
+      <div class="card">
+        <h2>Đóng góp Cá nhân Nhóm 09 (50/50) &amp; Kho Mã nguồn GitHub</h2>
+        <div class="kpi" style="margin-bottom:10px;">
+          <div class="lbl">SV1 · Phan Gia Bảo (102220265 — 22T_Nhat1) · 50%</div>
+          <div class="sub">Khởi tạo GitHub &amp; 3 dấu vết FAST '25; lập trình Tầng 1 gpu_profiler.py (E1–E3b) &amp; Colab Notebook; Mục 1–2, 8 công thức OMML, Mục 3.1; thuyết trình S01–S05.</div>
+        </div>
+        <div class="kpi rust" style="margin-bottom:10px;">
+          <div class="lbl">SV2 · Đoàn Công Tuấn Vũ (102220304 — 22T_Nhat1) · 50%</div>
+          <div class="sub">Lập trình Tầng 2 (paper_benchmarks, trace_loader, simulator, experiments E4–E7); biểu đồ 300 DPI, pytest &amp; kiểm định thống kê; Mục 3.2–4, đối chiếu &amp; Web Demo; thuyết trình S06–S11.</div>
+        </div>
+        <div class="verdict ok" id="repo-box"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Demo hoàn toàn ngoại tuyến (0 CDN ngoài) · Nhóm 09 (Phan Gia Bảo 102220265 · Đoàn Công Tuấn Vũ 102220304) · Khoa CNTT, ĐH Bách khoa ĐHĐN · 12/2026
+</footer>
+
+<script>
+const D = {"is_smoke":false,"meta":{"group":"Nhóm 09","class_name":"22T_Nhat1","course":"Các Hệ Thống Thông Minh (K22)","advisor":"TS. Ninh Khánh Duy","repo":"github.com/BenWork17/mooncake-fast25-repro-nhom09","gpu_name":"NVIDIA GeForce GTX 1650","primary_model":"Qwen/Qwen2.5-0.5B-Instruct","secondary_model":"","dtype":"FP32"},"arch":{"model_id":"Qwen/Qwen2.5-0.5B-Instruct","num_layers":24,"hidden_size":896,"g_qa":7.0,"kv_bytes_per_token":24576,"kv_kib_per_token":24.0,"flops_a":4.0,"flops_b":37.1429,"peak_tflops":2.98,"dtype_bytes":4},"fitted":{"prefill_alpha":5.2250019162e-05,"prefill_beta":0.34310963,"prefill_gamma":0.0,"prefill_r2":0.989865,"prefill_mape_pct":13.2951,"decode_d0_ms":29.046937,"decode_db_ms":2.043625,"decode_r2":0.910406,"h2d_pinned_gbps":6.625,"d2h_pinned_gbps":5.574,"h2d_pageable_gbps":5.64,"d2h_pageable_gbps":5.331,"kv_bytes_per_token":24576,"layer_overlap_overhead_ms":0.5643,"layer_overlap_speedup_max":24.0,"calibration_mape_pct":19.266,"calibration_r2":0.680968,"p95_abs_pct_err":21.6824,"max_abs_pct_err":27.1,"mean_real_h2d_ms":1.9229,"mean_real_assemble_ms":2.1669,"coupled_tbt_p99_ms":6670.3098,"disagg_tbt_p99_ms":106.2673},"e3b_records":[{"idx":0,"in_len":4096,"hit_tok":0,"real_ms":1908.87,"pred_ms":2281.99,"h2d_ms":0.0,"asm_ms":0.0,"err_pct":19.55},{"idx":1,"in_len":4096,"hit_tok":512,"real_ms":2591.98,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.63,"err_pct":19.19},{"idx":2,"in_len":4096,"hit_tok":512,"real_ms":2636.18,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":2.72,"err_pct":20.55},{"idx":3,"in_len":2290,"hit_tok":512,"real_ms":1076.48,"pred_ms":872.26,"h2d_ms":1.94,"asm_ms":1.8,"err_pct":18.97},{"idx":4,"in_len":4096,"hit_tok":512,"real_ms":2593.18,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.96,"err_pct":19.23},{"idx":5,"in_len":4096,"hit_tok":512,"real_ms":2593.44,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.7,"err_pct":19.24},{"idx":6,"in_len":4096,"hit_tok":512,"real_ms":2629.78,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.61,"err_pct":20.35},{"idx":7,"in_len":4096,"hit_tok":512,"real_ms":2630.22,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":2.37,"err_pct":20.37},{"idx":8,"in_len":4096,"hit_tok":512,"real_ms":2626.57,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.65,"err_pct":20.26},{"idx":9,"in_len":4096,"hit_tok":512,"real_ms":2635.46,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.57,"err_pct":20.52},{"idx":10,"in_len":4096,"hit_tok":512,"real_ms":2627.6,"pred_ms":2094.52,"h2d_ms":1.97,"asm_ms":3.68,"err_pct":20.29},{"idx":11,"in_len":4096,"hit_tok":512,"real_ms":2635.21,"pred_ms":2094.52,"h2d_ms":1.96,"asm_ms":1.98,"err_pct":20.52},{"idx":12,"in_len":4096,"hit_tok":512,"real_ms":2630.41,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":2.68,"err_pct":20.37},{"idx":13,"in_len":2012,"hit_tok":512,"real_ms":744.44,"pred_ms":714.38,"h2d_ms":1.93,"asm_ms":1.75,"err_pct":4.04},{"idx":14,"in_len":4096,"hit_tok":512,"real_ms":2629.18,"pred_ms":2094.52,"h2d_ms":1.96,"asm_ms":3.9,"err_pct":20.34},{"idx":15,"in_len":4096,"hit_tok":512,"real_ms":2619.75,"pred_ms":2094.52,"h2d_ms":1.92,"asm_ms":1.74,"err_pct":20.05},{"idx":16,"in_len":915,"hit_tok":512,"real_ms":200.47,"pred_ms":170.22,"h2d_ms":1.94,"asm_ms":1.7,"err_pct":15.09},{"idx":17,"in_len":4096,"hit_tok":512,"real_ms":2622.57,"pred_ms":2094.52,"h2d_ms":1.96,"asm_ms":1.85,"err_pct":20.14},{"idx":18,"in_len":4096,"hit_tok":512,"real_ms":2664.38,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.75,"err_pct":21.39},{"idx":19,"in_len":4096,"hit_tok":512,"real_ms":2636.01,"pred_ms":2094.52,"h2d_ms":1.99,"asm_ms":3.69,"err_pct":20.54},{"idx":20,"in_len":4096,"hit_tok":512,"real_ms":2601.71,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":3.77,"err_pct":19.5},{"idx":21,"in_len":4096,"hit_tok":512,"real_ms":2646.67,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.78,"err_pct":20.86},{"idx":22,"in_len":4096,"hit_tok":512,"real_ms":2619.06,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":2.72,"err_pct":20.03},{"idx":23,"in_len":4096,"hit_tok":512,"real_ms":2639.75,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.74,"err_pct":20.66},{"idx":24,"in_len":4096,"hit_tok":512,"real_ms":2644.33,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.66,"err_pct":20.79},{"idx":25,"in_len":4096,"hit_tok":512,"real_ms":2639.97,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.67,"err_pct":20.66},{"idx":26,"in_len":1053,"hit_tok":512,"real_ms":242.17,"pred_ms":231.76,"h2d_ms":1.94,"asm_ms":2.03,"err_pct":4.3},{"idx":27,"in_len":4096,"hit_tok":512,"real_ms":2617.34,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":1.75,"err_pct":19.98},{"idx":28,"in_len":4096,"hit_tok":512,"real_ms":2606.0,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.76,"err_pct":19.63},{"idx":29,"in_len":4096,"hit_tok":512,"real_ms":2633.25,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.75,"err_pct":20.46},{"idx":30,"in_len":1477,"hit_tok":512,"real_ms":571.16,"pred_ms":433.29,"h2d_ms":1.94,"asm_ms":1.93,"err_pct":24.14},{"idx":31,"in_len":4096,"hit_tok":512,"real_ms":2638.93,"pred_ms":2094.52,"h2d_ms":1.96,"asm_ms":2.68,"err_pct":20.63},{"idx":32,"in_len":3806,"hit_tok":512,"real_ms":1960.47,"pred_ms":1875.28,"h2d_ms":1.94,"asm_ms":1.7,"err_pct":4.34},{"idx":33,"in_len":4096,"hit_tok":512,"real_ms":2654.52,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":1.83,"err_pct":21.1},{"idx":34,"in_len":4096,"hit_tok":512,"real_ms":2614.64,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.73,"err_pct":19.89},{"idx":35,"in_len":4096,"hit_tok":512,"real_ms":2630.09,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.66,"err_pct":20.36},{"idx":36,"in_len":2293,"hit_tok":512,"real_ms":1075.02,"pred_ms":874.0,"h2d_ms":1.93,"asm_ms":1.74,"err_pct":18.7},{"idx":37,"in_len":1110,"hit_tok":512,"real_ms":338.12,"pred_ms":257.76,"h2d_ms":1.96,"asm_ms":3.13,"err_pct":23.77},{"idx":38,"in_len":3628,"hit_tok":512,"real_ms":1929.54,"pred_ms":1745.07,"h2d_ms":1.94,"asm_ms":3.23,"err_pct":9.56},{"idx":39,"in_len":2038,"hit_tok":512,"real_ms":757.66,"pred_ms":728.81,"h2d_ms":1.94,"asm_ms":1.72,"err_pct":3.81},{"idx":40,"in_len":1902,"hit_tok":512,"real_ms":827.41,"pred_ms":654.14,"h2d_ms":1.96,"asm_ms":3.8,"err_pct":20.94},{"idx":41,"in_len":4096,"hit_tok":512,"real_ms":2654.87,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.7,"err_pct":21.11},{"idx":42,"in_len":4096,"hit_tok":512,"real_ms":2654.37,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.66,"err_pct":21.09},{"idx":43,"in_len":1066,"hit_tok":512,"real_ms":305.37,"pred_ms":237.66,"h2d_ms":1.95,"asm_ms":2.65,"err_pct":22.17},{"idx":44,"in_len":4096,"hit_tok":512,"real_ms":2640.15,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.76,"err_pct":20.67},{"idx":45,"in_len":4096,"hit_tok":512,"real_ms":2641.27,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.71,"err_pct":20.7},{"idx":46,"in_len":4096,"hit_tok":512,"real_ms":2650.72,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":2.71,"err_pct":20.98},{"idx":47,"in_len":898,"hit_tok":512,"real_ms":202.96,"pred_ms":162.78,"h2d_ms":1.98,"asm_ms":4.41,"err_pct":19.8},{"idx":48,"in_len":4096,"hit_tok":512,"real_ms":2630.69,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":1.84,"err_pct":20.38},{"idx":49,"in_len":4096,"hit_tok":512,"real_ms":2635.07,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":7.67,"err_pct":20.51},{"idx":50,"in_len":4096,"hit_tok":512,"real_ms":2634.84,"pred_ms":2094.52,"h2d_ms":1.99,"asm_ms":3.15,"err_pct":20.51},{"idx":51,"in_len":4096,"hit_tok":512,"real_ms":2627.48,"pred_ms":2094.52,"h2d_ms":1.97,"asm_ms":1.63,"err_pct":20.28},{"idx":52,"in_len":4096,"hit_tok":512,"real_ms":2648.14,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.6,"err_pct":20.91},{"idx":53,"in_len":4096,"hit_tok":512,"real_ms":2624.12,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.62,"err_pct":20.18},{"idx":54,"in_len":4096,"hit_tok":512,"real_ms":2636.81,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.6,"err_pct":20.57},{"idx":55,"in_len":4096,"hit_tok":512,"real_ms":2661.98,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.65,"err_pct":21.32},{"idx":56,"in_len":4096,"hit_tok":512,"real_ms":2616.24,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":3.06,"err_pct":19.94},{"idx":57,"in_len":4096,"hit_tok":512,"real_ms":2617.03,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.73,"err_pct":19.97},{"idx":58,"in_len":2350,"hit_tok":512,"real_ms":983.53,"pred_ms":907.39,"h2d_ms":1.92,"asm_ms":1.57,"err_pct":7.74},{"idx":59,"in_len":934,"hit_tok":512,"real_ms":244.96,"pred_ms":178.58,"h2d_ms":1.93,"asm_ms":1.73,"err_pct":27.1},{"idx":60,"in_len":4096,"hit_tok":512,"real_ms":2612.84,"pred_ms":2094.52,"h2d_ms":1.99,"asm_ms":1.93,"err_pct":19.84},{"idx":61,"in_len":4096,"hit_tok":512,"real_ms":2652.49,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":2.02,"err_pct":21.04},{"idx":62,"in_len":4096,"hit_tok":512,"real_ms":2630.32,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":2.68,"err_pct":20.37},{"idx":63,"in_len":898,"hit_tok":512,"real_ms":201.09,"pred_ms":162.78,"h2d_ms":1.94,"asm_ms":1.64,"err_pct":19.05},{"idx":64,"in_len":4096,"hit_tok":512,"real_ms":2642.83,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":2.91,"err_pct":20.75},{"idx":65,"in_len":3184,"hit_tok":512,"real_ms":1481.35,"pred_ms":1434.69,"h2d_ms":1.94,"asm_ms":1.59,"err_pct":3.15},{"idx":66,"in_len":2651,"hit_tok":512,"real_ms":1379.16,"pred_ms":1089.32,"h2d_ms":1.93,"asm_ms":1.63,"err_pct":21.02},{"idx":67,"in_len":4096,"hit_tok":512,"real_ms":2640.94,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.64,"err_pct":20.69},{"idx":68,"in_len":4096,"hit_tok":512,"real_ms":2638.27,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.62,"err_pct":20.61},{"idx":69,"in_len":4096,"hit_tok":512,"real_ms":2637.56,"pred_ms":2094.52,"h2d_ms":1.92,"asm_ms":1.71,"err_pct":20.59},{"idx":70,"in_len":4096,"hit_tok":512,"real_ms":2636.88,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.69,"err_pct":20.57},{"idx":71,"in_len":4096,"hit_tok":512,"real_ms":2638.53,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.66,"err_pct":20.62},{"idx":72,"in_len":4096,"hit_tok":512,"real_ms":2641.38,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":2.66,"err_pct":20.7},{"idx":73,"in_len":4096,"hit_tok":512,"real_ms":2638.69,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.63,"err_pct":20.62},{"idx":74,"in_len":2133,"hit_tok":512,"real_ms":1004.1,"pred_ms":782.1,"h2d_ms":1.93,"asm_ms":1.78,"err_pct":22.11},{"idx":75,"in_len":4096,"hit_tok":512,"real_ms":2641.76,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.68,"err_pct":20.71},{"idx":76,"in_len":1424,"hit_tok":512,"real_ms":493.68,"pred_ms":407.07,"h2d_ms":1.95,"asm_ms":2.01,"err_pct":17.54},{"idx":77,"in_len":4096,"hit_tok":512,"real_ms":2643.57,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.67,"err_pct":20.77},{"idx":78,"in_len":4096,"hit_tok":512,"real_ms":2617.42,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":3.69,"err_pct":19.98},{"idx":79,"in_len":954,"hit_tok":512,"real_ms":239.23,"pred_ms":187.41,"h2d_ms":1.95,"asm_ms":2.89,"err_pct":21.66},{"idx":80,"in_len":4096,"hit_tok":512,"real_ms":2647.72,"pred_ms":2094.52,"h2d_ms":1.99,"asm_ms":3.36,"err_pct":20.89},{"idx":81,"in_len":4096,"hit_tok":512,"real_ms":2619.49,"pred_ms":2094.52,"h2d_ms":1.95,"asm_ms":1.76,"err_pct":20.04},{"idx":82,"in_len":4096,"hit_tok":512,"real_ms":2641.44,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":3.51,"err_pct":20.7},{"idx":83,"in_len":4096,"hit_tok":512,"real_ms":2623.3,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.62,"err_pct":20.16},{"idx":84,"in_len":4096,"hit_tok":512,"real_ms":2622.21,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.63,"err_pct":20.12},{"idx":85,"in_len":4096,"hit_tok":512,"real_ms":2627.45,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.67,"err_pct":20.28},{"idx":86,"in_len":4096,"hit_tok":512,"real_ms":2642.36,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.58,"err_pct":20.73},{"idx":87,"in_len":4096,"hit_tok":512,"real_ms":2659.29,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":3.38,"err_pct":21.24},{"idx":88,"in_len":4096,"hit_tok":512,"real_ms":2615.13,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.84,"err_pct":19.91},{"idx":89,"in_len":4096,"hit_tok":512,"real_ms":2630.02,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.96,"err_pct":20.36},{"idx":90,"in_len":4096,"hit_tok":512,"real_ms":2634.72,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":2.61,"err_pct":20.5},{"idx":91,"in_len":4096,"hit_tok":512,"real_ms":2606.87,"pred_ms":2094.52,"h2d_ms":1.97,"asm_ms":3.6,"err_pct":19.65},{"idx":92,"in_len":4096,"hit_tok":512,"real_ms":2631.96,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.63,"err_pct":20.42},{"idx":93,"in_len":4096,"hit_tok":512,"real_ms":2623.19,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.75,"err_pct":20.15},{"idx":94,"in_len":4096,"hit_tok":512,"real_ms":2621.25,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":2.74,"err_pct":20.09},{"idx":95,"in_len":4096,"hit_tok":512,"real_ms":2645.31,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.62,"err_pct":20.82},{"idx":96,"in_len":4096,"hit_tok":512,"real_ms":2647.93,"pred_ms":2094.52,"h2d_ms":1.94,"asm_ms":1.78,"err_pct":20.9},{"idx":97,"in_len":4096,"hit_tok":512,"real_ms":2650.2,"pred_ms":2094.52,"h2d_ms":1.93,"asm_ms":1.66,"err_pct":20.97},{"idx":98,"in_len":1322,"hit_tok":512,"real_ms":379.75,"pred_ms":357.44,"h2d_ms":1.93,"asm_ms":1.7,"err_pct":5.87},{"idx":99,"in_len":916,"hit_tok":512,"real_ms":211.67,"pred_ms":170.66,"h2d_ms":1.95,"asm_ms":1.56,"err_pct":19.38}],"traces":{"toolagent":{"n_requests":23608,"avg_rps":6.6746,"in_mean":8596.24,"out_mean":182.13,"inf_hit":0.5525},"conversation":{"n_requests":12031,"avg_rps":3.4015,"in_mean":12035.06,"out_mean":342.62,"inf_hit":0.3664},"synthetic":{"n_requests":3993,"avg_rps":3.9069,"in_mean":15325.48,"out_mean":149.12,"inf_hit":0.6396}},"e4":{"fast_mode":false,"toolagent":{"LRU":{"inf":0.5525,"100000":0.5522,"50000":0.551,"30000":0.5368,"10000":0.4603,"5859":0.4067,"1000":0.3401},"LFU":{"inf":0.5525,"100000":0.5523,"50000":0.5468,"30000":0.5028,"10000":0.4016,"5859":0.3778,"1000":0.343},"LengthAware":{"inf":0.5525,"100000":0.5306,"50000":0.4823,"30000":0.448,"10000":0.3883,"5859":0.3692,"1000":0.3445},"cap_3m_blocks":5859,"local_3m":0.346,"global_3m":0.4067},"conversation":{"LRU":{"inf":0.3664,"100000":0.3637,"50000":0.3546,"30000":0.3257,"10000":0.2112,"5859":0.1355,"1000":0.0445},"LFU":{"inf":0.3664,"100000":0.3631,"50000":0.3438,"30000":0.2759,"10000":0.1318,"5859":0.0966,"1000":0.0481},"LengthAware":{"inf":0.3664,"100000":0.3345,"50000":0.2602,"30000":0.2028,"10000":0.1123,"5859":0.0855,"1000":0.0504},"cap_3m_blocks":5859,"local_3m":0.0533,"global_3m":0.1355},"synthetic":{"LRU":{"inf":0.6396,"100000":0.6396,"50000":0.6396,"30000":0.6242,"10000":0.4235,"5859":0.3094,"1000":0.0825},"LFU":{"inf":0.6396,"100000":0.6396,"50000":0.6396,"30000":0.626,"10000":0.3578,"5859":0.2429,"1000":0.0401},"LengthAware":{"inf":0.6396,"100000":0.6396,"50000":0.6396,"30000":0.5068,"10000":0.1865,"5859":0.1065,"1000":0.0191},"cap_3m_blocks":5859,"local_3m":0.0507,"global_3m":0.3094},"table1_alignment":{"scored_metric":"prefix_hit_rate","toolagent_lru_mae":0.0015,"toolagent_lfu_mae":0.0026,"toolagent_length_aware_mae":0.0213,"length_aware_prefix_tree_valid":true}},"e5":{"fast_mode":false,"fast25_ref":{"ttft_slo_s":30.0,"test_unit":"paired_requests","random":{"mean_ttft_s":14.95109,"p50_ttft_s":8.63397,"p90_ttft_s":38.16422,"p99_ttft_s":80.68687,"slo_pct":84.01146},"load_balancing":{"mean_ttft_s":1.97471,"p50_ttft_s":1.08541,"p90_ttft_s":4.76205,"p99_ttft_s":12.46661,"slo_pct":99.95833},"cache_aware":{"mean_ttft_s":1.06842,"p50_ttft_s":0.45183,"p90_ttft_s":2.45944,"p99_ttft_s":8.80578,"slo_pct":100.0},"kvcache_centric":{"mean_ttft_s":0.89201,"p50_ttft_s":0.37093,"p90_ttft_s":1.97235,"p99_ttft_s":8.29654,"slo_pct":100.0},"kvcache_adaptive":{"mean_ttft_s":0.89221,"p50_ttft_s":0.37103,"p90_ttft_s":1.98121,"p99_ttft_s":8.29654,"slo_pct":100.0,"wilcoxon_p":0.353037,"test_unit":"paired_requests"}},"gpu_calibrated":{"ttft_slo_s":60.0,"test_unit":"paired_requests","random":{"mean_ttft_s":501.65438,"p50_ttft_s":303.33563,"p90_ttft_s":1330.89917,"p99_ttft_s":2501.53697,"slo_pct":29.0875},"load_balancing":{"mean_ttft_s":41.74512,"p50_ttft_s":15.54633,"p90_ttft_s":117.00257,"p99_ttft_s":275.65077,"slo_pct":77.61667},"cache_aware":{"mean_ttft_s":18.04944,"p50_ttft_s":3.99778,"p90_ttft_s":42.92643,"p99_ttft_s":197.068,"slo_pct":93.3},"kvcache_centric":{"mean_ttft_s":14.65231,"p50_ttft_s":3.05725,"p90_ttft_s":32.28855,"p99_ttft_s":176.25279,"slo_pct":95.14167},"kvcache_adaptive":{"mean_ttft_s":14.06079,"p50_ttft_s":2.99942,"p90_ttft_s":29.60071,"p99_ttft_s":174.37908,"slo_pct":95.78333,"wilcoxon_p":1.93214e-18,"test_unit":"paired_requests"}},"congested_pcie":{"ttft_slo_s":30.0,"test_unit":"paired_requests","random":{"mean_ttft_s":30.75326,"p50_ttft_s":23.42921,"p90_ttft_s":75.25439,"p99_ttft_s":113.13035,"slo_pct":59.125},"load_balancing":{"mean_ttft_s":4.82283,"p50_ttft_s":3.21217,"p90_ttft_s":12.26328,"p99_ttft_s":18.43424,"slo_pct":99.83333},"cache_aware":{"mean_ttft_s":1.50855,"p50_ttft_s":0.73707,"p90_ttft_s":3.61286,"p99_ttft_s":10.35731,"slo_pct":99.98333},"kvcache_centric":{"mean_ttft_s":1.39774,"p50_ttft_s":0.66814,"p90_ttft_s":3.36846,"p99_ttft_s":9.80789,"slo_pct":99.99167},"kvcache_adaptive":{"mean_ttft_s":1.38081,"p50_ttft_s":0.65169,"p90_ttft_s":3.33174,"p99_ttft_s":9.79416,"slo_pct":99.98333,"wilcoxon_p":5.11525e-47,"test_unit":"paired_requests"}}},"e6":{"fast_mode":false,"n_seeds_synthetic":8,"e6a_arxiv_gain_pct":147.35,"e6a_leval_gain_pct":360.32,"e6b_long_ctx_min_gain_pct":55.74,"e6b_long_ctx_max_gain_pct":654.27,"e6c_real_trace":{"vllm_coupled":{"ttft_slo_pct":99.99576,"tbt_slo_pct":55.9429,"goodput_rps":3.73396},"vllm_chunked":{"ttft_slo_pct":99.87292,"tbt_slo_pct":94.63318,"goodput_rps":6.30874},"mooncake_disagg":{"ttft_slo_pct":99.99576,"tbt_slo_pct":100.0,"goodput_rps":6.6743},"goodput_gain_vs_vllm_pct":78.75,"goodput_gain_vs_chunked_pct":5.79,"wilcoxon_p":0.0,"test_unit":"mcnemar_paired_requests"},"e6c_gpu_calibrated":{"vllm_coupled":{"ttft_slo_pct":96.49271,"tbt_slo_pct":75.1652,"goodput_rps":0.4367},"vllm_chunked":{"ttft_slo_pct":96.03524,"tbt_slo_pct":93.73517,"goodput_rps":0.54474},"mooncake_disagg":{"ttft_slo_pct":97.66181,"tbt_slo_pct":99.58489,"goodput_rps":0.5833},"goodput_gain_vs_vllm_pct":33.57,"goodput_gain_vs_chunked_pct":7.08,"wilcoxon_p":0.0,"test_unit":"mcnemar_paired_requests"}},"e7":{"overload_2x":{"test_unit":"mcnemar_paired_requests","p_value":4.74506e-08,"none":{"rejected":4263.0,"wasted_gpu_s":3590.0,"goodput_rps":10.93865,"oscillation_std":0.0755},"naive_er":{"rejected":4024.0,"wasted_gpu_s":2267.527,"goodput_rps":11.07323,"oscillation_std":0.0754},"predictive_er":{"rejected":3891.0,"wasted_gpu_s":1409.085,"goodput_rps":11.149,"oscillation_std":0.0724},"rej_reduction_vs_none_pct":-8.73,"rej_reduction_vs_naive_pct":-3.31,"window_min":20.0},"timeseries":{"minutes":[0.0,0.17,0.33,0.5,0.67,0.83,1.0,1.17,1.33,1.5,1.67,1.83,2.0,2.17,2.33,2.5,2.67,2.83,3.0,3.17,3.33,3.5,3.67,3.83,4.0,4.17,4.33,4.5,4.67,4.83,5.0,5.17,5.33,5.5,5.67,5.83,6.0,6.17,6.33,6.5,6.67,6.83,7.0,7.17,7.33,7.5,7.67,7.83,8.0,8.17,8.33,8.5,8.67,8.83,9.0,9.17,9.33,9.5,9.67,9.83,10.0,10.17,10.33,10.5,10.67,10.83,11.0,11.17,11.33,11.5,11.67,11.83,12.0,12.17,12.33,12.5,12.67,12.83,13.0,13.17,13.33,13.5,13.67,13.83,14.0,14.17,14.33,14.5,14.67,14.83,15.0,15.17,15.33,15.5,15.67,15.83,16.0,16.17,16.33,16.5,16.67,16.83,17.0,17.17,17.33,17.5,17.67,17.83,18.0,18.17,18.33,18.5,18.67,18.83,19.0,19.17,19.33,19.5,19.67,19.83],"none":{"p_load":[0.9652,0.9873,1.0,0.9065,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.9462,0.8004,0.749,0.9881,1.0,1.0,1.0,0.7694,0.6164,0.8422,0.6854,0.783,0.9678,1.0,1.0,0.9843,0.8637,0.9403,0.847,0.8852,0.8613,0.9661,1.0,0.7235,0.7437,0.8195,0.8964,0.8904,0.7992,0.8272,0.8614,0.9279,0.6515,0.986,1.0,1.0,0.9089,0.8054,0.8833,0.9796,1.0,0.9333,0.8153,0.8177,1.0,0.9797,0.6856,0.7987,0.7271,0.8042,1.0,1.0,0.8416,0.7962,0.8405,0.8407,0.6134,0.6591,0.8979,1.0,0.9839,0.9671,0.9219,0.8504,0.9938,0.8013,0.6457,0.7967,0.9989,0.9483,0.8802,0.6342,0.7184,0.5948,0.8869,0.6493,0.7145,0.7764,0.9584,0.7865,0.8685,0.7596,0.8777,0.8875,0.9205,0.5102,0.7667,0.7982,0.8611,0.8949,0.8418,0.8733,0.8289,0.7963,0.5323,0.6646,0.9738,0.8884,0.7608,0.8505,0.8832,0.8446],"d_load":[0.3125,0.5215,0.6078,0.7009,0.7266,0.7671,0.801,0.8817,0.9359,0.9635,0.9612,0.9603,0.9547,0.951,0.9097,0.962,0.9721,0.9745,0.9685,0.9458,0.8614,0.8248,0.7838,0.8768,0.9684,0.9765,0.9615,0.967,0.9525,0.9176,0.9512,0.9515,0.9661,0.9837,0.9669,0.9527,0.9261,0.9249,0.9425,0.9612,0.9772,0.9622,0.9234,0.8955,0.8961,0.9652,0.9474,0.9289,0.9631,0.9675,0.9613,0.9429,0.9102,0.954,0.9621,0.9549,0.9799,0.9704,0.9705,0.9725,0.9623,0.9526,0.9681,0.9832,0.9603,0.9568,0.9565,0.9452,0.9666,0.9796,0.9715,0.9711,0.962,0.9509,0.9434,0.9574,0.974,0.9777,0.9795,0.9568,0.9622,0.9725,0.9772,0.9737,0.9586,0.9636,0.9641,0.9621,0.9591,0.9692,0.9734,0.9685,0.9807,0.9491,0.91,0.9392,0.9438,0.954,0.9734,0.9493,0.9344,0.9654,0.9797,0.9648,0.9625,0.9616,0.9633,0.97,0.9578,0.972,0.9829,0.9717,0.9443,0.9439,0.9742,0.9767,0.9681,0.9498,0.9607,0.9826]},"naive_er":{"p_load":[0.9652,0.9873,1.0,0.9065,1.0,1.0,1.0,1.0,1.0,1.0,0.879,0.7748,1.0,1.0,1.0,0.7897,0.6436,0.7877,0.7071,0.6145,0.8104,1.0,1.0,1.0,0.9247,0.6598,0.5177,0.774,0.6039,0.7833,0.9876,0.7556,0.6832,0.6562,0.6675,0.8845,0.843,0.8797,0.8791,0.9266,0.791,0.4242,0.7411,0.8261,0.8964,0.8356,0.6692,0.7095,0.7198,0.8038,0.3855,0.9312,0.7048,0.7412,0.7558,0.8812,0.8659,0.8105,0.8075,0.6459,0.5642,0.5884,0.9976,0.6113,0.5317,0.6548,0.6044,0.6871,0.761,0.7673,0.7159,0.7099,0.8395,0.841,0.5665,0.5386,0.692,1.0,0.8858,0.9052,0.8158,0.7427,0.8047,0.501,0.5982,0.7973,0.7086,0.7869,0.7913,0.5885,0.6217,0.4964,0.532,0.6428,0.7285,0.7821,0.8106,0.6778,0.8691,0.6422,0.8094,0.8614,0.8806,0.479,0.5594,0.5824,0.7972,0.5234,0.6192,0.6391,0.8445,0.7971,0.5358,0.6236,0.8284,0.564,0.7426,0.8442,0.8837,0.852],"d_load":[0.3125,0.5215,0.6078,0.7009,0.7266,0.7671,0.801,0.8817,0.9359,0.9635,0.9614,0.9514,0.9254,0.9255,0.9406,0.9673,0.9458,0.9593,0.944,0.9026,0.8283,0.7809,0.7578,0.8231,0.9458,0.9532,0.9517,0.9553,0.9477,0.9233,0.9577,0.9603,0.9725,0.9673,0.9561,0.94,0.929,0.9518,0.9478,0.9658,0.9738,0.9503,0.9022,0.8551,0.8635,0.9453,0.9514,0.9214,0.9524,0.9554,0.9404,0.9413,0.9459,0.9438,0.9385,0.9402,0.9597,0.961,0.9649,0.9633,0.9521,0.9329,0.9586,0.9744,0.9547,0.9511,0.959,0.9485,0.9717,0.9716,0.9588,0.9546,0.9203,0.9476,0.9467,0.9534,0.9651,0.9714,0.9486,0.9507,0.95,0.9688,0.9599,0.9639,0.9482,0.9585,0.9722,0.9402,0.9539,0.9703,0.9734,0.9601,0.9668,0.9443,0.9335,0.9603,0.9603,0.9475,0.9706,0.9475,0.9145,0.9505,0.9721,0.9678,0.9638,0.9566,0.9496,0.9546,0.959,0.964,0.9781,0.9648,0.9477,0.9565,0.9709,0.959,0.9578,0.9562,0.9595,0.9748]},"predictive_er":{"p_load":[0.9652,0.9873,1.0,0.9065,1.0,1.0,1.0,1.0,1.0,1.0,0.8343,0.7858,0.7725,0.9282,0.7859,0.6844,0.7032,0.9127,0.8244,0.6977,0.7876,0.9878,1.0,0.9757,0.6225,0.6559,0.5151,0.7848,0.7001,0.6725,0.7335,0.6397,0.4403,0.6043,0.7243,0.9076,0.8045,0.899,0.6616,0.6728,0.7045,0.3913,0.785,0.8212,0.895,0.8196,0.6707,0.7647,0.7909,0.5652,0.447,0.6635,0.7374,0.8355,0.7227,0.7935,0.4918,0.7779,0.668,0.5574,0.5663,0.5039,0.889,0.5282,0.506,0.6862,0.4924,0.6674,0.7491,0.843,0.4474,0.6188,0.8454,0.6524,0.4634,0.5658,0.705,1.0,0.829,0.8436,0.6424,0.4582,0.7591,0.4062,0.5172,0.7525,0.6585,0.8097,0.8616,0.6561,0.4986,0.5069,0.4873,0.473,0.6406,0.6266,0.6394,0.4845,0.8532,0.6296,0.8097,0.8594,0.6819,0.4271,0.5298,0.607,0.7225,0.3897,0.7534,0.6477,0.5765,0.5663,0.3566,0.6266,0.6539,0.4945,0.6048,0.8386,0.8798,0.484],"d_load":[0.3125,0.5215,0.6078,0.7009,0.7266,0.7671,0.801,0.8817,0.9359,0.9635,0.9502,0.954,0.9304,0.9399,0.9647,0.9511,0.9293,0.9396,0.9359,0.9013,0.8467,0.8111,0.8425,0.9388,0.9747,0.9586,0.9374,0.9496,0.9475,0.9384,0.9512,0.9602,0.9575,0.9604,0.9521,0.9501,0.9157,0.9286,0.9352,0.9535,0.9652,0.9469,0.9021,0.8602,0.8719,0.9401,0.9368,0.9101,0.949,0.9585,0.9567,0.9457,0.9336,0.933,0.925,0.9297,0.9608,0.9602,0.9558,0.9496,0.9466,0.9301,0.9459,0.9646,0.9583,0.9598,0.9577,0.9475,0.9478,0.9657,0.9456,0.9475,0.9262,0.9588,0.9418,0.9453,0.9616,0.9382,0.9477,0.9388,0.9489,0.9543,0.9604,0.9532,0.9463,0.9544,0.9563,0.9313,0.9432,0.9595,0.9669,0.9557,0.9605,0.9434,0.926,0.9458,0.9446,0.9463,0.9664,0.9428,0.9023,0.9523,0.9581,0.9484,0.9528,0.9503,0.9635,0.9676,0.9546,0.9539,0.9741,0.9631,0.9322,0.9364,0.9653,0.9481,0.944,0.9475,0.9509,0.9684]}}},"ablations":{"fast_mode":false,"pd_ratio":[{"config":"1P+7D","goodput_rps":0.01717,"ttft_p90_s":2500.0656,"tbt_p90_ms":38.269999999999996,"bottleneck":"Prefill"},{"config":"2P+6D","goodput_rps":0.12084,"ttft_p90_s":447.8243,"tbt_p90_ms":51.76,"bottleneck":"Prefill"},{"config":"3P+5D","goodput_rps":4.01596,"ttft_p90_s":21.6812,"tbt_p90_ms":71.39,"bottleneck":"Cân bằng"},{"config":"4P+4D","goodput_rps":4.04068,"ttft_p90_s":5.1674,"tbt_p90_ms":89.16,"bottleneck":"Cân bằng"},{"config":"5P+3D","goodput_rps":0.51976,"ttft_p90_s":2.7766,"tbt_p90_ms":161.48000000000002,"bottleneck":"Decode"},{"config":"6P+2D","goodput_rps":0.0515,"ttft_p90_s":2.1074,"tbt_p90_ms":1081.72,"bottleneck":"Decode"},{"config":"7P+1D","goodput_rps":0.00961,"ttft_p90_s":1.815,"tbt_p90_ms":5838.68,"bottleneck":"Decode"}],"bandwidth_gbps":[{"bw_gbps":1.0,"label":"1 GB/s (Rất thấp)","ttft_mean_s":904.6735,"goodput_rps":0.1758},{"bw_gbps":2.5,"label":"2,5 GB/s (Dưới ngưỡng)","ttft_mean_s":231.4361,"goodput_rps":0.757},{"bw_gbps":5.0,"label":"5 GB/s (Ngưỡng thấp)","ttft_mean_s":82.3414,"goodput_rps":1.4511},{"bw_gbps":12.5,"label":"PCIe Gen3 (12,5 GB/s)","ttft_mean_s":11.4495,"goodput_rps":4.0811},{"bw_gbps":25.0,"label":"PCIe Gen4 (25 GB/s)","ttft_mean_s":4.4755,"goodput_rps":2.0119},{"bw_gbps":50.0,"label":"PCIe Gen5 / 400G","ttft_mean_s":3.2655,"goodput_rps":1.7935},{"bw_gbps":87.0,"label":"4×200G RDMA (FAST '25)","ttft_mean_s":2.956,"goodput_rps":1.7676},{"bw_gbps":190.0,"label":"8×400G RDMA (FAST '25)","ttft_mean_s":2.7843,"goodput_rps":1.7472}],"reuse_bw_thresholds":{"llama3_70b_8xA800_peak":{"hardware":"8x A800-80GB (4x200G RDMA)","model":"LLaMA3-70B (FAST '25 dummy)","num_layers":80,"hidden_size":8192,"gqa_ratio":8.0,"flops_a":4.0,"flops_b":22.0,"flops_b_note":"FAST '25 paper calibration (b=22.0)","prefix_len":8192.0,"peak_tflops":2496.0,"mfu45_tflops":1123.2,"compute_tflops":2496.0,"kv_kib_per_token":320.0,"b_min_peak_gbps":5.859,"b_min_mfu45_gbps":2.637,"min_bw_gbps":5.859,"available_link_gbps":87.0,"headroom_peak_x":14.85,"headroom_mfu45_x":33.0,"headroom_x":14.85},"llama3_70b_8xH800_peak":{"hardware":"8x H800-80GB (8x400G RDMA)","model":"LLaMA3-70B (FAST '25 dummy)","num_layers":80,"hidden_size":8192,"gqa_ratio":8.0,"flops_a":4.0,"flops_b":22.0,"flops_b_note":"FAST '25 paper calibration (b=22.0)","prefix_len":8192.0,"peak_tflops":7912.0,"mfu45_tflops":3560.4,"compute_tflops":7912.0,"kv_kib_per_token":320.0,"b_min_peak_gbps":18.573,"b_min_mfu45_gbps":8.358,"min_bw_gbps":18.573,"available_link_gbps":190.0,"headroom_peak_x":10.23,"headroom_mfu45_x":22.73,"headroom_x":10.23},"qwen25_7b_1xH100_peak":{"hardware":"1x H100-80GB (PCIe Gen5)","model":"Qwen/Qwen2.5-7B-Instruct","num_layers":28,"hidden_size":3584,"gqa_ratio":7.0,"flops_a":4.0,"flops_b":36.2857,"flops_b_note":"Exact SwiGLU (d_ff=18944, b=36.29)","prefix_len":8192.0,"peak_tflops":989.0,"mfu45_tflops":445.05,"compute_tflops":989.0,"kv_kib_per_token":56.0,"b_min_peak_gbps":3.471,"b_min_mfu45_gbps":1.562,"min_bw_gbps":3.471,"available_link_gbps":50.0,"headroom_peak_x":14.4,"headroom_mfu45_x":32.01,"headroom_x":14.4},"qwen25_7b_1xA100_peak":{"hardware":"1x A100-40/80GB (PCIe Gen4)","model":"Qwen/Qwen2.5-7B-Instruct","num_layers":28,"hidden_size":3584,"gqa_ratio":7.0,"flops_a":4.0,"flops_b":36.2857,"flops_b_note":"Exact SwiGLU (d_ff=18944, b=36.29)","prefix_len":8192.0,"peak_tflops":312.0,"mfu45_tflops":140.4,"compute_tflops":312.0,"kv_kib_per_token":56.0,"b_min_peak_gbps":1.095,"b_min_mfu45_gbps":0.493,"min_bw_gbps":1.095,"available_link_gbps":25.0,"headroom_peak_x":22.83,"headroom_mfu45_x":50.74,"headroom_x":22.83},"qwen25_7b_1xL4_peak":{"hardware":"1x L4-24GB (PCIe Gen4)","model":"Qwen/Qwen2.5-7B-Instruct","num_layers":28,"hidden_size":3584,"gqa_ratio":7.0,"flops_a":4.0,"flops_b":36.2857,"flops_b_note":"Exact SwiGLU (d_ff=18944, b=36.29)","prefix_len":8192.0,"peak_tflops":121.0,"mfu45_tflops":54.45,"compute_tflops":121.0,"kv_kib_per_token":56.0,"b_min_peak_gbps":0.425,"b_min_mfu45_gbps":0.191,"min_bw_gbps":0.425,"available_link_gbps":25.0,"headroom_peak_x":58.87,"headroom_mfu45_x":130.82,"headroom_x":58.87},"qwen25_3b_1xA100_peak":{"hardware":"1x A100-40/80GB (PCIe Gen4)","model":"Qwen/Qwen2.5-3B-Instruct","num_layers":36,"hidden_size":2048,"gqa_ratio":8.0,"flops_a":4.0,"flops_b":36.75,"flops_b_note":"Exact SwiGLU (d_ff=11008, b=36.75)","prefix_len":8192.0,"peak_tflops":312.0,"mfu45_tflops":140.4,"compute_tflops":312.0,"kv_kib_per_token":36.0,"b_min_peak_gbps":1.444,"b_min_mfu45_gbps":0.65,"min_bw_gbps":1.444,"available_link_gbps":25.0,"headroom_peak_x":17.31,"headroom_mfu45_x":38.47,"headroom_x":17.31},"qwen25_3b_1xL4_peak":{"hardware":"1x L4-24GB (PCIe Gen4)","model":"Qwen/Qwen2.5-3B-Instruct","num_layers":36,"hidden_size":2048,"gqa_ratio":8.0,"flops_a":4.0,"flops_b":36.75,"flops_b_note":"Exact SwiGLU (d_ff=11008, b=36.75)","prefix_len":8192.0,"peak_tflops":121.0,"mfu45_tflops":54.45,"compute_tflops":121.0,"kv_kib_per_token":36.0,"b_min_peak_gbps":0.56,"b_min_mfu45_gbps":0.252,"min_bw_gbps":0.56,"available_link_gbps":25.0,"headroom_peak_x":44.64,"headroom_mfu45_x":99.2,"headroom_x":44.64},"qwen25_3b_1xT4_peak":{"hardware":"1x T4-16GB (PCIe Gen3)","model":"Qwen/Qwen2.5-3B-Instruct","num_layers":36,"hidden_size":2048,"gqa_ratio":8.0,"flops_a":4.0,"flops_b":36.75,"flops_b_note":"Exact SwiGLU (d_ff=11008, b=36.75)","prefix_len":8192.0,"peak_tflops":65.0,"mfu45_tflops":29.25,"compute_tflops":65.0,"kv_kib_per_token":36.0,"b_min_peak_gbps":0.301,"b_min_mfu45_gbps":0.135,"min_bw_gbps":0.301,"available_link_gbps":12.0,"headroom_peak_x":39.89,"headroom_mfu45_x":88.64,"headroom_x":39.89},"qwen25_0_5b_1xGTX1650_peak":{"hardware":"1x GTX 1650-4GB (PCIe Gen3)","model":"Qwen/Qwen2.5-0.5B-Instruct","num_layers":24,"hidden_size":896,"gqa_ratio":7.0,"flops_a":4.0,"flops_b":37.1429,"flops_b_note":"Exact SwiGLU (d_ff=4864, b=37.14)","prefix_len":8192.0,"peak_tflops":5.97,"mfu45_tflops":2.69,"compute_tflops":5.97,"kv_kib_per_token":12.0,"b_min_peak_gbps":0.052,"b_min_mfu45_gbps":0.023,"min_bw_gbps":0.052,"available_link_gbps":11.5,"headroom_peak_x":222.65,"headroom_mfu45_x":494.78,"headroom_x":222.65},"live_measured_gpu":{"hardware":"NVIDIA GeForce GTX 1650 (Measured Pinned H2D)","model":"Qwen/Qwen2.5-0.5B-Instruct","num_layers":24,"hidden_size":896,"gqa_ratio":7.0,"flops_a":4.0,"flops_b":37.1429,"flops_b_note":"Live architecture (d_ff=4864, b=37.14)","prefix_len":8192.0,"peak_tflops":2.98,"mfu45_tflops":1.34,"compute_tflops":2.98,"kv_kib_per_token":24.0,"b_min_peak_gbps":0.052,"b_min_mfu45_gbps":0.023,"min_bw_gbps":0.052,"available_link_gbps":6.62,"headroom_peak_x":128.48,"headroom_mfu45_x":285.51,"headroom_x":128.48}},"theta_sweep":[{"label":"theta=1.25","theta":1.25,"scheduler":"kvcache_centric","ttft_mean_s":1.7446,"ttft_p90_s":4.5515,"ttft_p99_s":10.9413,"migrations":533},{"label":"theta=1.5","theta":1.5,"scheduler":"kvcache_centric","ttft_mean_s":1.7587,"ttft_p90_s":4.5156,"ttft_p99_s":10.9461,"migrations":522},{"label":"theta=2.0","theta":2.0,"scheduler":"kvcache_centric","ttft_mean_s":1.7361,"ttft_p90_s":4.4451,"ttft_p99_s":10.6883,"migrations":446},{"label":"theta=3.0","theta":3.0,"scheduler":"kvcache_centric","ttft_mean_s":1.7298,"ttft_p90_s":4.5359,"ttft_p99_s":11.121,"migrations":419},{"label":"theta=5.0","theta":5.0,"scheduler":"kvcache_centric","ttft_mean_s":1.8725,"ttft_p90_s":4.8689,"ttft_p99_s":11.2814,"migrations":353},{"label":"adaptive_prop_c","theta":"adaptive","scheduler":"kvcache_adaptive","ttft_mean_s":1.7386,"ttft_p90_s":4.4844,"ttft_p99_s":10.6797,"migrations":525}],"er_guard_sweep":[{"er_tbt_guard":0.85,"n_rejected":1410,"rejection_rate_pct":17.62,"wasted_prefill_gpu_s":0.0,"goodput_rps":10.0996,"pd_imbalance_std":0.0822},{"er_tbt_guard":0.9,"n_rejected":1306,"rejection_rate_pct":16.32,"wasted_prefill_gpu_s":0.87,"goodput_rps":10.259,"pd_imbalance_std":0.0943},{"er_tbt_guard":0.95,"n_rejected":1127,"rejection_rate_pct":14.09,"wasted_prefill_gpu_s":106.15,"goodput_rps":10.5333,"pd_imbalance_std":0.102},{"er_tbt_guard":1.0,"n_rejected":960,"rejection_rate_pct":12.0,"wasted_prefill_gpu_s":520.95,"goodput_rps":10.7893,"pd_imbalance_std":0.1105},{"er_tbt_guard":1.05,"n_rejected":1003,"rejection_rate_pct":12.54,"wasted_prefill_gpu_s":1058.75,"goodput_rps":10.7234,"pd_imbalance_std":0.1119}]},"comparison":[{"exp":"E1: Bất đối xứng P/D","paper_ref":"§2, Hình 2 [1]","paper_val":"Prefill bậc hai; Decode tăng nhẹ theo lô (70B)","repro_val":"Qwen2.5-0.5B-Instruct (FP32): Prefill R² = 0,9899 (MAPE 13,30%), Decode R² = 0,9104","delta":"Khớp định tính (Prefill R² = 0,9899)"},{"exp":"E2: Chồng lấp theo lớp","paper_ref":"§5.2, Hình 7 [1]","paper_val":"Giảm phụ phí 8,60× tại 128k (RDMA 400–800 Gbps)","repro_val":"Giảm 24,00×; PCIe ghim 6,6/5,6 GB/s (H2D/D2H)","delta":"+15,40× (giới hạn L=24)"},{"exp":"E3: Nhiễu đuôi TBT","paper_ref":"§8.1.3, Hình 13 [1]","paper_val":"vLLM ghép chung đuôi TBT > 2–3 s khi prefill xen ngang","repro_val":"TBT P99 GPU: 6.670,3 ms (ghép) vs 106,3 ms (tách)","delta":"Giảm 62,77× đuôi TBT P99"},{"exp":"E4: Đẩy khối Cache","paper_ref":"§4.2, Bảng 1 [1]","paper_val":"LRU 55%→54%→46%→34% (∞/30k/10k/1k); LFU 50% @30k","repro_val":"LRU 55,2%→53,7%→46,0%→34,0%; LFU 50,3% @30k","delta":"LRU MAE 0,15 đ%; LFU 0,26 đ%; LA 2,13 đ%"},{"exp":"E5: Lập lịch Prefill","paper_ref":"§6.2, Hình 8 [1]","paper_val":"TTFT TB: KVC 6,26 s vs LB 60,41 s vs Rnd 92,07 s","repro_val":"KVC 0,89 s / Adp 0,89 s vs LB 1,97 s vs Rnd 14,95 s","delta":"KVC -85,8% vs gốc; Adp +0,0% vs KVC"},{"exp":"E6: Đầu–cuối (E2E)","paper_ref":"§8.1, Hình 11–13 [1, 6]","paper_val":"ArXiv +20%, L-Eval +40%, 16k–128k +50–525%, Thực +75%","repro_val":"ArXiv +147,3%, L-Eval +360,3%, Dài +56%–+654%, Thực +78,8% (TBT 100,0% vs 55,9%)","delta":"E6c +3,8 đ% vs +75%"},{"exp":"E7: Từ chối sớm (2×)","paper_ref":"§7–8.2, Bảng 3 [1]","paper_val":"Từ chối: 4.183 → 3.771 (-9,85%) → 3.589 (-14,20%)","repro_val":"Từ chối: 4.263 → 4.024 → 3.891 (-8,73%)","delta":"+5,47 đ% vs -14,20%"}]};
+
+function fmtNum(v, dec = 2) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+  return Number(v).toFixed(dec).replace(".", ",");
+}
+function fmtInt(v) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+  return Math.round(Number(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+function fmtDelta(v, dec = 1, suf = "%") {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+  const n = Number(v);
+  return `${n > 0 ? "+" : ""}${n.toFixed(dec).replace(".", ",")}${suf}`;
+}
+
+// Header & badges
+document.getElementById("hdr-meta").textContent =
+  `${D.meta.group} (${D.meta.class_name}) · ${D.meta.course} · GVHD: ${D.meta.advisor}`;
+const gpuShort = D.meta.gpu_name.replace(" (SMOKE FIXTURE)", "").replace("NVIDIA GeForce ", "").replace("NVIDIA ", "");
+const modelShort = D.meta.primary_model.split("/").pop();
+const badges = [
+  gpuShort,
+  `${modelShort} (${D.meta.dtype})`,
+  `MAPE ${fmtNum(D.fitted.calibration_mape_pct, 2)}%`,
+  "Offline 0-CDN",
+];
+if (D.is_smoke) badges.push("SMOKE PREVIEW");
+document.getElementById("hdr-badges").innerHTML = badges
+  .map(b => `<span class="badge ${b === "SMOKE PREVIEW" ? "warn" : ""}">${b}</span>`).join("");
+
+// Tabs
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+// ================= TAB 1: GPU PROFILING, EXACT EQ.(3) & E3B INSPECTOR =================
+const HW_PRESETS = {
+  live_gpu: {
+    name: `Thực đo: ${gpuShort} (${fmtNum(D.fitted.h2d_pinned_gbps,1)} GB/s) · ${modelShort} (${fmtNum(D.arch.kv_kib_per_token,1)} KiB/tok)`,
+    gqa: D.arch.g_qa,
+    d: D.arch.hidden_size,
+    c1: D.arch.flops_a || 4.0,
+    c2: D.arch.flops_b || 36.2857,
+    g_peak: D.arch.peak_tflops || 100.0,
+    bw_actual: D.fitted.h2d_pinned_gbps,
+    s: D.arch.dtype_bytes || 2,
+    layers: D.arch.num_layers || 28,
+  },
+  a800_70b: {
+    name: "FAST '25 · 8×A800 (87 GB/s RDMA) · LLaMA3-70B (c2=22)",
+    gqa: 8, d: 8192, c1: 4.0, c2: 22.0, g_peak: 2496.0, bw_actual: 87.0, s: 2, layers: 80,
+  },
+  h800_70b: {
+    name: "FAST '25 · 8×H800 (190 GB/s RDMA) · LLaMA3-70B (c2=22)",
+    gqa: 8, d: 8192, c1: 4.0, c2: 22.0, g_peak: 7912.0, bw_actual: 190.0, s: 2, layers: 80,
+  },
+  h100_7b: {
+    name: "Colab 1×H100 (50 GB/s PCIe Gen5) · Qwen2.5-7B (c2=36,29)",
+    gqa: 7, d: 3584, c1: 4.0, c2: 36.2857, g_peak: 989.0, bw_actual: 50.0, s: 2, layers: 28,
+  },
+  l4_3b: {
+    name: "Colab 1×L4 (25 GB/s PCIe Gen4) · Qwen2.5-3B (c2=36,75)",
+    gqa: 8, d: 2048, c1: 4.0, c2: 36.75, g_peak: 121.0, bw_actual: 25.0, s: 2, layers: 36,
+  },
+  gtx1650_05b: {
+    name: "Local 1×GTX 1650 (11,5 GB/s PCIe Gen3) · Qwen2.5-0.5B (c2=37,14)",
+    gqa: 7, d: 896, c1: 4.0, c2: 37.1429, g_peak: 5.97, bw_actual: 11.5, s: 2, layers: 24,
+  },
+};
+
+const hwSel = document.getElementById("s-hw");
+hwSel.innerHTML = Object.entries(HW_PRESETS)
+  .map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("");
+
+function renderTab1() {
+  const f = D.fitted;
+  document.getElementById("t1-kpis").innerHTML = `
+    <div class="kpi"><div class="val">${fmtNum(f.h2d_pinned_gbps, 1)} GB/s</div><div class="lbl">PCIe Pinned H2D (E2)</div><div class="sub">vs Pageable ${fmtNum(f.h2d_pageable_gbps, 1)} GB/s</div></div>
+    <div class="kpi"><div class="val">${fmtNum(f.layer_overlap_speedup_max, 2)}×</div><div class="lbl">Giảm phụ phí Layer-wise</div><div class="sub">ε_pipe = ${fmtNum(f.layer_overlap_overhead_ms, 1)} ms (≤ ${D.arch.num_layers}×)</div></div>
+    <div class="kpi rust"><div class="val">${fmtNum(f.coupled_tbt_p99_ms, 1)} → ${fmtNum(f.disagg_tbt_p99_ms, 1)} ms</div><div class="lbl">Đuôi TBT P99 (E3)</div><div class="sub">Coupled vs Disaggregated</div></div>
+    <div class="kpi"><div class="val">MAPE ${fmtNum(f.calibration_mape_pct, 2)}%</div><div class="lbl">Hiệu chuẩn E3b</div><div class="sub">R² = ${fmtNum(f.calibration_r2, 4)} · P95 = ${fmtNum(f.p95_abs_pct_err, 1)}%</div></div>
+  `;
+
+  const n = Number(document.getElementById("s-ctx").value);
+  const hitPct = Number(document.getElementById("s-hit").value);
+  const p = Math.round(n * hitPct / 100);
+  const hw = HW_PRESETS[document.getElementById("s-hw").value];
+  const mfuScale = Number(document.getElementById("s-mfu").value);
+  document.getElementById("v-ctx").textContent = fmtInt(n);
+  document.getElementById("v-hit").textContent = `${hitPct}% (${fmtInt(p)} tok)`;
+
+  // SVG Prefill latency curve across 1k..32k using SELECTED hardware link BW + hit===0 guard (D-C8)
+  const xs = [1024, 2048, 4096, 8192, 16384, 24576, 32768];
+  const tCold = x => f.prefill_alpha * x * x + f.prefill_beta * x + f.prefill_gamma;
+  const activeBw = Math.max(0.5, Number(hw.bw_actual));
+  const nL = Math.max(1, D.arch.num_layers || 28);
+  const tReuse = x => {
+    if (hitPct === 0) return tCold(x); // Exact guard: 0% hit does NOT pay layer_overlap_overhead_ms
+    const px = x * hitPct / 100;
+    const comp = f.prefill_alpha * (x * x - px * px) + f.prefill_beta * (x - px) + f.prefill_gamma;
+    const xfer = (px * f.kv_bytes_per_token) / (activeBw * 1e6);
+    return Math.max(comp, xfer) + (xfer / nL) + f.layer_overlap_overhead_ms;
+  };
+  const maxY = Math.max(...xs.map(tCold), ...xs.map(tReuse)) * 1.10;
+  const W = 560, H = 278, padL = 58, padB = 36, padT = 38, padR = 18;
+  const sx = x => padL + (x / 32768) * (W - padL - padR);
+  const sy = y => H - padB - (y / maxY) * (H - padT - padB);
+  const pathOf = fn => xs.map((x, i) => `${i === 0 ? "M" : "L"}${sx(x).toFixed(1)},${sy(fn(x)).toFixed(1)}`).join(" ");
+
+  const yTicks = [0, 0.25, 0.5, 0.75, 1.0].map(frac => {
+    const val = maxY * frac;
+    const yy = sy(val);
+    return `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${W-padR}" y2="${yy.toFixed(1)}" stroke="#E4DEC8" stroke-dasharray="2,3"/>
+            <text x="${padL-6}" y="${(yy+4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#5C5C5C">${fmtNum(val,0)}</text>`;
+  }).join("");
+  const xTicks = [1024, 8192, 16384, 24576, 32768].map(xv => {
+    const xx = sx(xv);
+    return `<line x1="${xx.toFixed(1)}" y1="${H-padB}" x2="${xx.toFixed(1)}" y2="${H-padB+4}" stroke="#5C5C5C"/>
+            <text x="${xx.toFixed(1)}" y="${H-padB+16}" text-anchor="middle" font-size="10.5" fill="#5C5C5C">${Math.round(xv/1024)}k</text>`;
+  }).join("");
+
+  const curCold = tCold(n), curReuse = tReuse(n);
+  const spdX = curCold / Math.max(0.01, curReuse);
+  document.getElementById("svg-prefill").innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}">
+      <text x="${padL}" y="14" font-size="11.5" fill="#A8554E" font-weight="700">● Tính lại (0%): ${fmtNum(curCold,1)} ms</text>
+      <text x="${padL+188}" y="14" font-size="11.5" fill="#0F4C5C" font-weight="700">● Tái sử dụng (${hitPct}%, ${fmtNum(activeBw,1)} GB/s): ${fmtNum(curReuse,1)} ms (${fmtNum(spdX,2)}×)</text>
+      <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="#FAF7F0" stroke="#C9C2B0"/>
+      ${yTicks}
+      ${xTicks}
+      <line x1="${sx(n)}" y1="${padT}" x2="${sx(n)}" y2="${H-padB}" stroke="#5C5C5C" stroke-dasharray="4,4"/>
+      <path d="${pathOf(tCold)}" fill="none" stroke="#A8554E" stroke-width="3"/>
+      <path d="${pathOf(tReuse)}" fill="none" stroke="#0F4C5C" stroke-width="3"/>
+      <circle cx="${sx(n)}" cy="${sy(curCold)}" r="5" fill="#A8554E"/>
+      <circle cx="${sx(n)}" cy="${sy(curReuse)}" r="5" fill="#0F4C5C"/>
+      <text x="${W/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="#5C5C5C">Độ dài ngữ cảnh đầu vào n (token)</text>
+      <text x="14" y="${(padT+H-padB)/2}" transform="rotate(-90 14 ${(padT+H-padB)/2})" text-anchor="middle" font-size="11" fill="#5C5C5C">Prefill (ms)</text>
+    </svg>`;
+  document.getElementById("prefill-note").textContent =
+    `Đường xanh dùng băng thông liên kết của cấu hình đang chọn (${fmtNum(activeBw,1)} GB/s) kèm chặn Amdahl T_xfer/${nL}. Ở 0% hit, không cộng phụ phí đường ống nên hai đường trùng khít.`;
+
+  // Exact Eq. (3) synced 100% with paper_benchmarks.py: B_min = G_eff * 2s / [g_qa * (c1*p + c2*d)] * 1e3
+  const pEff = Math.max(512, p);
+  const gEff = hw.g_peak * mfuScale;
+  const bMin = (gEff * 1e3 * 2.0 * hw.s) / (hw.gqa * (hw.c1 * pEff + hw.c2 * hw.d));
+  const maxBw = Math.max(bMin, hw.bw_actual) * 1.15;
+  const mfuLbl = mfuScale === 1.0 ? "Peak 100%" : "MFU 45%";
+  document.getElementById("bg-bars").innerHTML = `
+    <div class="bar-row"><div class="bar-lbl">Ngưỡng B_min (${mfuLbl})</div><div class="bar-track"><div class="bar-fill rust" style="width:${Math.min(100, bMin/maxBw*100).toFixed(1)}%"></div></div><div class="bar-val">${fmtNum(bMin,2)} GB/s</div></div>
+    <div class="bar-row"><div class="bar-lbl">Liên kết sẵn có B_link</div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, hw.bw_actual/maxBw*100).toFixed(1)}%"></div></div><div class="bar-val">${fmtNum(hw.bw_actual,1)} GB/s</div></div>
+  `;
+  const ratio = hw.bw_actual / Math.max(1e-6, bMin);
+  const vEl = document.getElementById("bg-verdict");
+  vEl.className = ratio > 1 ? "verdict ok" : "verdict bad";
+  vEl.textContent = ratio > 1
+    ? `✓ THỎA CÔNG THỨC (3) [G=${fmtNum(gEff,1)} TFLOPS, c₂=${fmtNum(hw.c2,2)}, p=${fmtInt(pEff)}]: B_link gấp ${fmtNum(ratio, 2)}× ngưỡng B_min — Tái sử dụng KVCache thắng tính lại!`
+    : `✗ DƯỚI NGƯỠNG (3) [B_min=${fmtNum(bMin, 2)} GB/s]: Băng thông thấp hơn ngưỡng — Nên tính lại!`;
+
+  const maxX = Math.max(f.h2d_pinned_gbps, f.d2h_pinned_gbps, f.h2d_pageable_gbps, 12);
+  document.getElementById("xfer-bars").innerHTML = [
+    ["Pinned H2D", f.h2d_pinned_gbps, false],
+    ["Pinned D2H", f.d2h_pinned_gbps, false],
+    ["Pageable H2D", f.h2d_pageable_gbps, true],
+    ["Pageable D2H", f.d2h_pageable_gbps, true],
+  ].map(([l, v, r]) => `
+    <div class="bar-row"><div class="bar-lbl">${l}</div><div class="bar-track"><div class="bar-fill ${r?"rust":""}" style="width:${Math.min(100, v/maxX*100).toFixed(1)}%"></div></div><div class="bar-val">${fmtNum(v,1)} GB/s</div></div>
+  `).join("");
+}
+
+function renderE3bScatter() {
+  const f = D.fitted;
+  const recs = D.e3b_records || [];
+  document.getElementById("e3b-kpis").innerHTML = `
+    <div class="kpi"><div class="val">${fmtNum(f.calibration_mape_pct, 2)}%</div><div class="lbl">MAPE Hiệu chuẩn</div><div class="sub">R² = ${fmtNum(f.calibration_r2, 4)}</div></div>
+    <div class="kpi rust"><div class="val">${fmtNum(f.p95_abs_pct_err, 1)}% / ${fmtNum(f.max_abs_pct_err, 1)}%</div><div class="lbl">Sai số P95 / Cực đại</div><div class="sub">H2D TB ${fmtNum(f.mean_real_h2d_ms,1)}ms · Asm ${fmtNum(f.mean_real_assemble_ms,1)}ms</div></div>
+  `;
+  const W = 540, H = 235, padL = 56, padB = 34, padT = 28, padR = 18;
+  if (!recs.length) {
+    document.getElementById("svg-e3b").innerHTML = `<div class="note">Chưa có danh sách bản ghi chi tiết e3_calibration_replay.records trong gpu_profile.json.</div>`;
+    return;
+  }
+  const maxVal = Math.max(...recs.map(r => Math.max(r.real_ms, r.pred_ms)), 10) * 1.12;
+  const sx = v => padL + (v / maxVal) * (W - padL - padR);
+  const sy = v => H - padB - (v / maxVal) * (H - padT - padB);
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1.0].map(fr => {
+    const val = maxVal * fr;
+    return `<line x1="${padL}" y1="${sy(val).toFixed(1)}" x2="${W-padR}" y2="${sy(val).toFixed(1)}" stroke="#E4DEC8" stroke-dasharray="2,3"/>
+            <text x="${padL-6}" y="${(sy(val)+4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5C5C5C">${fmtNum(val,0)}</text>
+            <text x="${sx(val).toFixed(1)}" y="${H-padB+14}" text-anchor="middle" font-size="10" fill="#5C5C5C">${fmtNum(val,0)}</text>`;
+  }).join("");
+
+  const pts = recs.map((r, i) => {
+    const col = r.hit_tok > 0 ? "#0F4C5C" : "#A8554E";
+    return `<circle class="e3b-pt" data-idx="${i}" cx="${sx(r.real_ms).toFixed(1)}" cy="${sy(r.pred_ms).toFixed(1)}" r="4.2" fill="${col}" fill-opacity="0.78" stroke="#fff" stroke-width="0.8" style="cursor:pointer;"/>`;
+  }).join("");
+
+  document.getElementById("svg-e3b").innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}">
+      <text x="${padL}" y="14" font-size="11" fill="#0F4C5C" font-weight="700">● Có trúng tiền tố (Warm)</text>
+      <text x="${padL+165}" y="14" font-size="11" fill="#A8554E" font-weight="700">● Trượt hoàn toàn (Cold)</text>
+      <text x="${padL+330}" y="14" font-size="11" fill="#5C5C5C">╌╌ Đường khớp hoàn hảo y = x</text>
+      <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="#FAF7F0" stroke="#C9C2B0"/>
+      ${ticks}
+      <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(maxVal)}" y2="${sy(maxVal)}" stroke="#5C5C5C" stroke-dasharray="5,3" stroke-width="1.5"/>
+      ${pts}
+      <text x="${W/2}" y="${H-3}" text-anchor="middle" font-size="11" fill="#5C5C5C">TTFT thực đo trên GPU (ms)</text>
+      <text x="14" y="${(padT+H-padB)/2}" transform="rotate(-90 14 ${(padT+H-padB)/2})" text-anchor="middle" font-size="11" fill="#5C5C5C">TTFT mô phỏng (ms)</text>
+    </svg>`;
+
+  document.querySelectorAll(".e3b-pt").forEach(el => {
+    const show = () => {
+      const r = recs[Number(el.dataset.idx)];
+      document.getElementById("e3b-inspect").innerHTML =
+        `<strong>Req #${r.idx}</strong> | input=${fmtInt(r.in_len)} tok, hit=${fmtInt(r.hit_tok)} tok | ` +
+        `Real=${fmtNum(r.real_ms,1)} ms vs Pred=${fmtNum(r.pred_ms,1)} ms | ` +
+        `H2D=${fmtNum(r.h2d_ms,2)} ms, Asm=${fmtNum(r.asm_ms,2)} ms | <strong>|Err|=${fmtNum(r.err_pct,2)}%</strong>`;
+    };
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("click", show);
+  });
+}
+
+["s-ctx", "s-hit", "s-hw", "s-mfu"].forEach(id => document.getElementById(id).addEventListener("input", renderTab1));
+
+// ================= TAB 2: REAL ASYNC TIMED TOKEN STREAM & E6 =================
+let streamRunning = false;
+let coupledTimer = null, disaggTimer = null;
+let cIdx = 0, dIdx = 0;
+let injectPending = false;
+const SAMPLE_WORDS = ["Mooncake", "phân", "tách", "Prefill", "và", "Decode", "để", "bảo", "vệ", "TBT", "SLO", "dưới", "tải", "ngữ", "cảnh", "dài", "nhờ", "hồ", "KVCache", "toàn", "cụm", "ổn", "định", "mượt", "mà", "không", "gián", "đoạn"];
+
+function renderTab2Static() {
+  document.getElementById("coupled-stat").textContent = `TBT P99 thực đo: ${fmtNum(D.fitted.coupled_tbt_p99_ms, 1)} ms`;
+  document.getElementById("disagg-stat").textContent = `TBT P99 thực đo: ${fmtNum(D.fitted.disagg_tbt_p99_ms, 1)} ms`;
+  const profKey = document.getElementById("s-e6-prof").value;
+  const e6c = (D.e6 && (D.e6[profKey] && Object.keys(D.e6[profKey]).length ? D.e6[profKey] : D.e6.e6c_real_trace)) || {};
+  const mc = e6c.mooncake_disagg || {};
+  const vch = e6c.vllm_chunked || {};
+  const vc = e6c.vllm_coupled || {};
+  const maxGp = Math.max(Number(mc.goodput_rps || 1), Number(vch.goodput_rps || 1), Number(vc.goodput_rps || 1), 1) * 1.08;
+
+  const rows = [
+    ["Mooncake-Full · TBT SLO", mc.tbt_slo_pct, "%", 100, false],
+    ["vLLM-Chunked · TBT SLO", vch.tbt_slo_pct, "%", 100, false],
+    ["vLLM-Coupled · TBT SLO", vc.tbt_slo_pct, "%", 100, true],
+    ["Mooncake-Full · Goodput", mc.goodput_rps, " req/s", maxGp, false],
+    ["vLLM-Chunked · Goodput", vch.goodput_rps, " req/s", maxGp, false],
+    ["vLLM-Coupled · Goodput", vc.goodput_rps, " req/s", maxGp, true],
+  ];
+  document.getElementById("e6-bars").innerHTML = rows.map(([lbl, val, suf, denom, rust]) => {
+    const v = Number(val || 0);
+    const pct = Math.min(100, v / denom * 100);
+    return `<div class="bar-row"><div class="bar-lbl" style="width:195px;">${lbl}</div><div class="bar-track"><div class="bar-fill ${rust?"rust":""}" style="width:${pct.toFixed(1)}%"></div></div><div class="bar-val">${fmtNum(v, suf==="%"?1:2)}${suf}</div></div>`;
+  }).join("");
+  document.getElementById("e6-verdict").textContent =
+    `Mooncake-Full thay đổi Goodput ${fmtDelta(e6c.goodput_gain_vs_vllm_pct, 1)} so với vLLM-Coupled và ${fmtDelta(e6c.goodput_gain_vs_chunked_pct, 1)} so với vLLM-Chunked (TBT SLO ${fmtNum(mc.tbt_slo_pct,1)}% vs ${fmtNum(vch.tbt_slo_pct,1)}% vs ${fmtNum(vc.tbt_slo_pct,1)}%).`;
+}
+document.getElementById("s-e6-prof").addEventListener("input", renderTab2Static);
+
+function baseTokenDelayMs() {
+  return Math.max(200, Math.min(340, Math.round(D.fitted.disagg_tbt_p99_ms * 12)));
+}
+function stallDelayMs() {
+  return Math.max(1100, Math.min(2400, Math.round(D.fitted.coupled_tbt_p99_ms * 9)));
+}
+
+function scheduleDisaggStep() {
+  if (!streamRunning) return;
+  const dBox = document.getElementById("tok-disagg");
+  if (dIdx >= SAMPLE_WORDS.length) { dBox.innerHTML = ""; dIdx = 0; }
+  const w = SAMPLE_WORDS[dIdx++];
+  dBox.innerHTML += `<span class="tok">${w} (${fmtNum(D.fitted.disagg_tbt_p99_ms * 0.85, 0)}ms)</span>`;
+  disaggTimer = setTimeout(scheduleDisaggStep, baseTokenDelayMs());
+}
+
+function scheduleCoupledStep() {
+  if (!streamRunning) return;
+  const cBox = document.getElementById("tok-coupled");
+  if (cIdx >= SAMPLE_WORDS.length) { cBox.innerHTML = ""; cIdx = 0; }
+  if (injectPending) {
+    injectPending = false;
+    cBox.innerHTML += `<span class="tok stall">⏸ STALL +${fmtNum(D.fitted.coupled_tbt_p99_ms,0)}ms (8k prefill)</span>`;
+    // Real wall-clock stall delay before emitting the waiting token (never drops token!)
+    coupledTimer = setTimeout(() => {
+      if (!streamRunning) return;
+      const w = SAMPLE_WORDS[cIdx++];
+      cBox.innerHTML += `<span class="tok">${w}</span>`;
+      coupledTimer = setTimeout(scheduleCoupledStep, baseTokenDelayMs());
+    }, stallDelayMs());
+    return;
+  }
+  const w = SAMPLE_WORDS[cIdx++];
+  cBox.innerHTML += `<span class="tok">${w}</span>`;
+  coupledTimer = setTimeout(scheduleCoupledStep, baseTokenDelayMs());
+}
+
+function stopStream() {
+  streamRunning = false;
+  if (coupledTimer) clearTimeout(coupledTimer);
+  if (disaggTimer) clearTimeout(disaggTimer);
+  coupledTimer = null;
+  disaggTimer = null;
+  document.getElementById("btn-stream-toggle").textContent = "▶ Chạy mô phỏng dòng Token";
+}
+
+document.getElementById("btn-stream-toggle").addEventListener("click", () => {
+  if (streamRunning) {
+    stopStream();
+  } else {
+    streamRunning = true;
+    document.getElementById("btn-stream-toggle").textContent = "⏸ Tạm dừng";
+    scheduleDisaggStep();
+    scheduleCoupledStep();
+  }
+});
+document.getElementById("btn-inject-prefill").addEventListener("click", () => {
+  injectPending = true;
+  if (!streamRunning) {
+    streamRunning = true;
+    document.getElementById("btn-stream-toggle").textContent = "⏸ Tạm dừng";
+    scheduleDisaggStep();
+    scheduleCoupledStep();
+  }
+});
+document.getElementById("btn-stream-reset").addEventListener("click", () => {
+  stopStream();
+  cIdx = 0; dIdx = 0; injectPending = false;
+  document.getElementById("tok-coupled").innerHTML = "";
+  document.getElementById("tok-disagg").innerHTML = "";
+});
+
+// ================= TAB 3: CACHE (E4) & SCHEDULING (E5) =================
+const has5859 = Boolean(D.e4 && D.e4.toolagent && D.e4.toolagent.LRU && D.e4.toolagent.LRU["5859"] !== undefined);
+const CAP_KEYS = has5859
+  ? ["1000", "5859", "10000", "30000", "50000", "100000", "inf"]
+  : ["1000", "10000", "30000", "50000", "100000", "inf"];
+const CAP_LABELS = has5859
+  ? ["1k", "5.859 (3M)", "10k", "30k", "50k", "100k", "∞"]
+  : ["1k", "10k", "30k", "50k", "100k", "∞"];
+const PAPER_T1_MAP = { "1000": 0.34, "10000": 0.46, "30000": 0.54, "50000": 0.55, "100000": 0.55, "inf": 0.55 };
+
+const capSlider = document.getElementById("s-cap");
+capSlider.max = String(CAP_KEYS.length - 1);
+capSlider.value = String(CAP_KEYS.indexOf("30000") >= 0 ? CAP_KEYS.indexOf("30000") : 2);
+
+function renderTab3() {
+  const trKey = document.getElementById("s-trace").value;
+  const capIdx = Number(capSlider.value);
+  const profKey = document.getElementById("s-prof").value;
+  document.getElementById("v-cap").textContent = CAP_LABELS[capIdx];
+
+  const trData = (D.e4 && D.e4[trKey]) || {};
+  const series = pol => CAP_KEYS.map(k => Number(((trData[pol] || {})[k]) || 0));
+  const lru = series("LRU"), lfu = series("LFU"), la = series("LengthAware");
+  const maxY = Math.max(0.70, ...lru, ...lfu, ...la) * 1.05;
+
+  const W = 540, H = 268, padL = 50, padB = 34, padT = 36, padR = 18;
+  const sx = i => padL + (i / Math.max(1, CAP_KEYS.length - 1)) * (W - padL - padR);
+  const sy = y => H - padB - (y / maxY) * (H - padT - padB);
+  const poly = arr => arr.map((v, i) => `${i===0?"M":"L"}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(" ");
+
+  const yTicks = [0, 0.2, 0.4, 0.6].filter(v => v <= maxY).map(v => `
+    <line x1="${padL}" y1="${sy(v).toFixed(1)}" x2="${W-padR}" y2="${sy(v).toFixed(1)}" stroke="#E4DEC8" stroke-dasharray="2,3"/>
+    <text x="${padL-6}" y="${(sy(v)+4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#5C5C5C">${Math.round(v*100)}%</text>
+  `).join("");
+
+  let paperDots = "";
+  if (trKey === "toolagent") {
+    paperDots = CAP_KEYS.map((k, i) => PAPER_T1_MAP[k] !== undefined
+      ? `<circle cx="${sx(i).toFixed(1)}" cy="${sy(PAPER_T1_MAP[k]).toFixed(1)}" r="4.5" fill="none" stroke="#1A1A1A" stroke-width="2"/>`
+      : "").join("");
+  }
+
+  document.getElementById("svg-cache").innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}">
+      <text x="${padL}" y="14" font-size="11.5" fill="#0F4C5C" font-weight="700">● LRU: ${fmtNum(lru[capIdx]*100,2)}%</text>
+      <text x="${padL+128}" y="14" font-size="11.5" fill="#A8554E" font-weight="700">● LFU: ${fmtNum(lfu[capIdx]*100,2)}%</text>
+      <text x="${padL+256}" y="14" font-size="11.5" fill="#5C5C5C" font-weight="700">● LengthAware: ${fmtNum(la[capIdx]*100,2)}%</text>
+      <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="#FAF7F0" stroke="#C9C2B0"/>
+      ${yTicks}
+      <line x1="${sx(capIdx)}" y1="${padT}" x2="${sx(capIdx)}" y2="${H-padB}" stroke="#5C5C5C" stroke-dasharray="4,4"/>
+      <path d="${poly(lru)}" fill="none" stroke="#0F4C5C" stroke-width="3"/>
+      <path d="${poly(lfu)}" fill="none" stroke="#A8554E" stroke-width="2.5" stroke-dasharray="6,3"/>
+      <path d="${poly(la)}" fill="none" stroke="#5C5C5C" stroke-width="2" stroke-dasharray="2,3"/>
+      ${paperDots}
+      ${CAP_LABELS.map((l, i) => `<text x="${sx(i).toFixed(1)}" y="${H-10}" text-anchor="middle" font-size="10.5" fill="#2B2B2B">${l}</text>`).join("")}
+    </svg>`;
+
+  const ck = CAP_KEYS[capIdx];
+  const pRef = PAPER_T1_MAP[ck];
+  if (trKey === "toolagent" && pRef !== undefined) {
+    document.getElementById("cache-detail").textContent =
+      `Tại ${CAP_LABELS[capIdx]} khối: LRU tái lập = ${fmtNum(lru[capIdx]*100,2)}% vs Bảng 1 gốc = ${fmtNum(pRef*100,1)}% (vòng tròn đen).`;
+  } else {
+    document.getElementById("cache-detail").textContent =
+      `Trên ${trKey}_trace tại mốc 3M token (${trData.cap_3m_blocks || 5859} khối): Hồ toàn cục = ${fmtNum((trData.global_3m||0)*100,1)}% vs cục bộ = ${fmtNum((trData.local_3m||0)*100,1)}%.`;
+  }
+
+  // E5 scheduling bars + sign-aware verdict (graceful fallback if congested_pcie absent)
+  const sData = (D.e5 && D.e5[profKey] && Object.keys(D.e5[profKey]).length ? D.e5[profKey] : (D.e5 && D.e5.fast25_ref)) || {};
+  const pols = [
+    ["random", "Random", true],
+    ["load_balancing", "Load-Balancing", true],
+    ["cache_aware", "Cache-Aware", false],
+    ["kvcache_centric", "KVCache-Centric", false],
+    ["kvcache_adaptive", "KVCache-Adaptive ★", false],
+  ];
+  const maxT = Math.max(...pols.map(([k]) => Number((sData[k] || {}).mean_ttft_s || 1))) * 1.05;
+  document.getElementById("sched-bars").innerHTML = pols.map(([k, lbl, rust]) => {
+    const v = Number((sData[k] || {}).mean_ttft_s || 0);
+    const slo = Number((sData[k] || {}).slo_pct || 0);
+    return `<div class="bar-row"><div class="bar-lbl">${lbl}</div><div class="bar-track"><div class="bar-fill ${rust?"rust":""}" style="width:${Math.min(100, v/maxT*100).toFixed(1)}%"></div></div><div class="bar-val" style="width:128px;">${fmtNum(v,2)}s (${fmtNum(slo,1)}%)</div></div>`;
+  }).join("");
+  const kvc = Number((sData.kvcache_centric || {}).mean_ttft_s || 0);
+  const adp = Number((sData.kvcache_adaptive || {}).mean_ttft_s || 0);
+  const pv = (sData.kvcache_adaptive || {}).wilcoxon_p;
+  const pTxt = pv === undefined || pv === null ? "" : (Number(pv) < 0.001 ? ", p < 0,001" : `, p = ${fmtNum(pv, 3)}`);
+  const dPct = kvc > 0 ? ((adp - kvc) / kvc) * 100.0 : 0.0;
+  const cmpPhrase = Math.abs(dPct) < 0.1
+    ? `tương đương KVCache-Centric (${fmtDelta(dPct, 2)}${pTxt})`
+    : (dPct < 0 ? `giảm thêm ${fmtNum(Math.abs(dPct), 2)}% (${fmtNum(adp,2)}s${pTxt})` : `cao hơn ${fmtNum(dPct, 2)}% (${fmtNum(adp,2)}s${pTxt})`);
+  document.getElementById("sched-note").textContent =
+    `KVCache-Centric đạt TTFT TB ${fmtNum(kvc,2)}s (SLO ${fmtNum(sData.ttft_slo_s || 30, 0)}s); biến thể KVCache-Adaptive ${cmpPhrase}.`;
+}
+["s-trace", "s-cap", "s-prof"].forEach(id => document.getElementById(id).addEventListener("input", renderTab3));
+
+// ================= TAB 4: EARLY REJECTION (E7 — SIDE-BY-SIDE + DYNAMIC DURATION) =================
+function buildErSvg(pArr, dArr, mins, title, W = 900, H = 250) {
+  const padL = 48, padB = 34, padT = 36, padR = 16;
+  const maxMin = mins && mins.length ? Math.max(...mins) : 20.0;
+  const sx = i => padL + (i / Math.max(1, pArr.length - 1)) * (W - padL - padR);
+  const sy = y => H - padB - Math.max(0, Math.min(1, y)) * (H - padT - padB);
+  const poly = arr => arr.map((v, i) => `${i===0?"M":"L"}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(" ");
+  const yTicks = [0, 0.25, 0.5, 0.75, 1.0].map(v => `
+    <line x1="${padL}" y1="${sy(v).toFixed(1)}" x2="${W-padR}" y2="${sy(v).toFixed(1)}" stroke="#E4DEC8" stroke-dasharray="2,3"/>
+    <text x="${padL-6}" y="${(sy(v)+4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#5C5C5C">${Math.round(v*100)}%</text>
+  `).join("");
+  const xFracs = [0, 0.25, 0.5, 0.75, 1.0];
+  const xTicks = xFracs.map(fr => {
+    const xx = padL + fr * (W - padL - padR);
+    return `<text x="${xx.toFixed(1)}" y="${H-padB+15}" text-anchor="middle" font-size="10.5" fill="#5C5C5C">${fmtNum(maxMin * fr, maxMin < 5 ? 2 : 0)}p</text>`;
+  }).join("");
+  return `
+    <svg viewBox="0 0 ${W} ${H}">
+      <text x="${padL}" y="14" font-size="12" fill="#1A1A1A" font-weight="700">${title}</text>
+      <text x="${W-padR-220}" y="14" font-size="11.5" fill="#0F4C5C" font-weight="700">━━ P-Load</text>
+      <text x="${W-padR-115}" y="14" font-size="11.5" fill="#A8554E" font-weight="700">╌╌ D-Load</text>
+      <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="#FAF7F0" stroke="#C9C2B0"/>
+      ${yTicks}
+      ${xTicks}
+      <path d="${poly(pArr)}" fill="none" stroke="#0F4C5C" stroke-width="2.8"/>
+      <path d="${poly(dArr)}" fill="none" stroke="#A8554E" stroke-width="2.8" stroke-dasharray="6,3"/>
+      <text x="${W/2}" y="${H-3}" text-anchor="middle" font-size="11" fill="#5C5C5C">Thời gian phát lại quá tải 2× (0 → ${fmtNum(maxMin, maxMin < 5 ? 1 : 0)} phút)</text>
+    </svg>`;
+}
+
+function renderTab4() {
+  const mode = document.getElementById("s-er").value;
+  const ov = (D.e7 && D.e7.overload_2x) || {};
+  const ts = D.e7.timeseries || {};
+  const mins = ts.minutes || [0, 20];
+  const maxMin = mins.length ? Math.max(...mins) : 20.0;
+  const base = ov.none || {};
+  const naive = ov.naive_er || {};
+  const pred = ov.predictive_er || {};
+
+  if (mode === "compare") {
+    const savedPct = base.wasted_gpu_s ? (1 - (pred.wasted_gpu_s || 0) / base.wasted_gpu_s) * 100 : 0;
+    document.getElementById("er-kpis").innerHTML = `
+      <div class="kpi"><div class="val">${fmtInt(naive.rejected)} → ${fmtInt(pred.rejected)}</div><div class="lbl">Từ chối: Naive ER → Predictive ER</div><div class="sub">vs Baseline ${fmtInt(base.rejected)} (${fmtDelta(ov.rej_reduction_vs_none_pct, 2)})</div></div>
+      <div class="kpi"><div class="val">${fmtNum(naive.wasted_gpu_s, 1)} → ${fmtNum(pred.wasted_gpu_s, 1)} s</div><div class="lbl">GPU-giây Prefill lãng phí</div><div class="sub">Tiết kiệm ${fmtNum(savedPct, 1)}% so với Baseline (${fmtNum(base.wasted_gpu_s, 1)} s)</div></div>
+      <div class="kpi"><div class="val">σ: ${fmtNum(naive.oscillation_std, 3)} → ${fmtNum(pred.oscillation_std, 3)}</div><div class="lbl">Độ lệch dao động P/D (Goodput ${fmtNum(pred.goodput_rps, 2)} req/s)</div><div class="sub">Naive Goodput ${fmtNum(naive.goodput_rps, 2)} · Baseline ${fmtNum(base.goodput_rps, 2)} req/s</div></div>
+    `;
+    document.getElementById("er-chart-title").textContent =
+      `So sánh song song (${fmtNum(maxMin, maxMin < 5 ? 1 : 0)} phút): Dao động ngược pha ở Naive ER vs Ổn định tải ở Prediction-Based ER`;
+    document.getElementById("svg-er").innerHTML = `
+      <div class="grid-2-eq">
+        <div>${buildErSvg((ts.naive_er||{}).p_load||[], (ts.naive_er||{}).d_load||[], mins, "Naive ER (Dao động P/D)", 520, 250)}</div>
+        <div>${buildErSvg((ts.predictive_er||{}).p_load||[], (ts.predictive_er||{}).d_load||[], mins, "Prediction-Based ER (§7.4)", 520, 250)}</div>
+      </div>`;
+  } else {
+    const cur = ov[mode] || {};
+    const savedPct = base.wasted_gpu_s ? (1 - (cur.wasted_gpu_s || 0) / base.wasted_gpu_s) * 100 : 0;
+    document.getElementById("er-kpis").innerHTML = `
+      <div class="kpi ${mode==="none"?"rust":""}"><div class="val">${fmtInt(cur.rejected)}</div><div class="lbl">Số yêu cầu bị từ chối (2× quá tải)</div><div class="sub">vs Baseline ${fmtInt(base.rejected)} req</div></div>
+      <div class="kpi ${mode!=="predictive_er"?"rust":""}"><div class="val">${fmtNum(cur.wasted_gpu_s, 1)} s</div><div class="lbl">GPU-giây Prefill lãng phí</div><div class="sub">Tiết kiệm ${fmtNum(savedPct, 1)}% so với Baseline</div></div>
+      <div class="kpi"><div class="val">${fmtNum(cur.goodput_rps, 2)} req/s</div><div class="lbl">Goodput đạt chuẩn SLO</div><div class="sub">Độ lệch dao động σ = ${cur.oscillation_std !== undefined && cur.oscillation_std !== null ? fmtNum(cur.oscillation_std, 3) : "bão hòa"}</div></div>
+    `;
+    const titles = { none: "Baseline (Không từ chối sớm)", naive_er: "Naive ER (Dao động P/D)", predictive_er: "Prediction-Based ER (§7.4)" };
+    document.getElementById("er-chart-title").textContent =
+      `Chuỗi thời gian ${fmtNum(maxMin, maxMin < 5 ? 1 : 0)} phút tải cụm Prefill (xanh) và Decode (đỏ) — ${titles[mode]}`;
+    document.getElementById("svg-er").innerHTML = buildErSvg((ts[mode]||{}).p_load||[], (ts[mode]||{}).d_load||[], mins, titles[mode], 920, 260);
+  }
+}
+document.getElementById("s-er").addEventListener("input", renderTab4);
+
+// ================= TAB 5: COMPARISON & ABLATIONS (D-C7 FIXED!) =================
+function renderTab5() {
+  document.getElementById("comp-tbody").innerHTML = (D.comparison || []).map(r => `
+    <tr>
+      <td><strong>${r.exp || ""}</strong></td>
+      <td>${r.paper_ref || ""}</td>
+      <td>${r.paper_val || ""}</td>
+      <td>${r.repro_val || ""}</td>
+      <td class="delta-col">${r.delta || ""}</td>
+    </tr>`).join("");
+
+  const pds = (D.ablations && D.ablations.pd_ratio) || [];
+  const maxG = Math.max(...pds.map(r => Number(r.goodput_rps || 1)), 1);
+  const pdHtml = pds.map(r => `
+    <div class="bar-row"><div class="bar-lbl">${r.config} (${r.bottleneck})</div><div class="bar-track"><div class="bar-fill ${r.bottleneck==="Cân bằng"?"":"rust"}" style="width:${Math.min(100, r.goodput_rps/maxG*100).toFixed(1)}%"></div></div><div class="bar-val">${fmtNum(r.goodput_rps,2)} req/s</div></div>
+  `).join("");
+
+  const bws = (D.ablations && D.ablations.bandwidth_gbps) || [];
+  const bwMetric = document.getElementById("s-bw-metric").value;
+  const maxTtft = Math.max(...bws.map(r => Number(r.ttft_mean_s || 0.1)), 0.1);
+  const maxBwGp = Math.max(...bws.map(r => Number(r.goodput_rps || 0.1)), 0.1);
+  const bwHtml = bws.map(r => {
+    const isTtft = bwMetric === "ttft";
+    const wPct = isTtft ? Math.min(100, Number(r.ttft_mean_s || 0) / maxTtft * 100) : Math.min(100, Number(r.goodput_rps || 0) / maxBwGp * 100);
+    const valTxt = isTtft ? `${fmtNum(r.ttft_mean_s, 2)} s` : `${fmtNum(r.goodput_rps, 2)} req/s`;
+    const isSlow = isTtft && Number(r.ttft_mean_s || 0) > maxTtft * 0.55;
+    return `<div class="bar-row"><div class="bar-lbl" style="width:195px;">${r.label || (fmtNum(r.bw_gbps,1) + " GB/s")}</div><div class="bar-track"><div class="bar-fill ${isSlow?"rust":""}" style="width:${wPct.toFixed(1)}%"></div></div><div class="bar-val">${valTxt}</div></div>`;
+  }).join("");
+
+  document.getElementById("abl-bars").innerHTML = `<h3>Tỷ lệ nút P:D (8 nút)</h3>${pdHtml}<h3>Độ nhạy Băng thông Liên kết (1 → 190 GB/s)</h3>${bwHtml}`;
+  document.getElementById("repo-box").textContent = `Kho GitHub chính thức (kèm README, 3 trace FAST '25 & chia sẻ ninhkhanhduy@gmail.com): ${D.meta.repo}`;
+}
+document.getElementById("s-bw-metric").addEventListener("input", renderTab5);
+
+renderTab1();
+renderE3bScatter();
+renderTab2Static();
+renderTab3();
+renderTab4();
+renderTab5();
+</script>
+</body>
+</html>

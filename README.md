@@ -1,67 +1,146 @@
-# Mooncake (USENIX FAST '25) — Reproduction & GPU-Calibrated Evaluation
+# Mooncake (USENIX FAST '25) — Tái lập Thực nghiệm & Hiệu chuẩn GPU (Nhóm 09)
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb)
 
-Đồ án cuối kỳ học phần **Các Hệ Thống Thông Minh (K22)** — Khoa Công nghệ Thông tin, Trường Đại học Bách Khoa, Đại học Đà Nẵng (DUT).
+Đồ án cuối kỳ học phần **Các Hệ Thống Thông Minh (K22)** — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT).
 
-- **Bài báo nghiên cứu gốc**: Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award), `arXiv:2407.00079v5`.
-- **Nhóm thực hiện**: **Nhóm 09**
-  - Phan Gia Bảo — `102220265`
-  - Đoàn Công Tuấn Vũ — `102220304`
-- **Giảng viên hướng dẫn**: ThS. Ninh Khánh Duy
-
----
-
-## Mục tiêu & Phương pháp tái lập
-
-Kho mã nguồn này tái lập độc lập kiến trúc phục vụ LLM tách biệt Prefill–Decode lấy KVCache làm trung tâm (**Mooncake**) theo quy trình lai 2 tầng (*Two-Tier GPU-Calibrated Reproduction*):
-
-1. **Tầng 1 — Đo đạc thực nghiệm GPU thực tế trên Google Colab Pro+ (A100 / L4)**:
-   - Chạy mô hình ngôn ngữ mã nguồn mở kiến trúc GQA (`Qwen2.5-7B-Instruct` / `Qwen2.5-3B-Instruct`, PyTorch + HuggingFace `DynamicCache` / SDPA) để đo trực tiếp độ trễ **Prefill** theo độ dài ngữ cảnh & tỉ lệ khớp tiền tố (*prefix hit ratio*), độ trễ **Decode** theo batch size, băng thông truyền tải **GPU VRAM ↔ Pinned CPU-DRAM KVCache Pool**, nhiễu **Coupled vs. Disaggregated TBT**, và kiểm chứng đối chiếu trên lát cắt thực của trace FAST '25.
-2. **Tầng 2 — Mô phỏng dựa trên Trace chính thức Mooncake FAST '25**:
-   - Chạy trên toàn bộ 3 bộ trace công khai chính thức từ `kvcache-ai/Mooncake` (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`, block size 512 token) với cả bộ tham số **hiệu chỉnh từ GPU thực tế** và **quy mô bài báo gốc** để so sánh trực tiếp, phân tích sai khác và kiểm định thống kê đa seed:
-     - `vLLM-Coupled` vs. `vLLM-ChunkedPrefill` vs. `Disagg-LB` vs. `Mooncake-NoReject` vs. `Mooncake-Full (+Early Rejection)`.
-     - Các thí nghiệm cắt bỏ (*ablation*): dung lượng KVCache Pool, tỉ lệ nút Prefill:Decode, băng thông mạng, chính sách thay thế (`LRU` vs. `GDSF`), và ngưỡng Early Rejection.
+- **Bài báo nghiên cứu gốc**: Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award, pp. 155–170; ACM TOS DOI: `10.1145/3773772`), tiền in `arXiv:2407.00079v5`.
+- **Nhóm thực hiện**: **Nhóm 09 — Lớp `22T_Nhat1`**
+  - **Phan Gia Bảo** — MSSV: `102220265`
+  - **Đoàn Công Tuấn Vũ** — MSSV: `102220304`
+- **Giảng viên hướng dẫn**: **TS. Ninh Khánh Duy** (Trưởng Bộ môn Trí tuệ nhân tạo, Khoa CNTT — DUT)
+- **Kho mã nguồn**: `https://github.com/BenWork17/mooncake-fast25-repro-nhom09`
 
 ---
 
-## Cấu trúc thư mục
+## 1. Mục tiêu & Phương pháp Tái lập Hai tầng (IMRaD)
+
+Kho mã nguồn thực hiện **tái lập thực nghiệm độc lập, hiệu chuẩn trực tiếp trên GPU CUDA thực và đối chiếu định lượng** bảy nhóm thí nghiệm cốt lõi của Mooncake (`E1–E7` + Ablation) theo quy trình hai tầng (*Two-Tier GPU-Calibrated Reproduction*):
+
+1. **Tầng 1 — Đo vi chuẩn trực tiếp trên GPU CUDA thực (`E1–E3b`)**:
+   - Hỗ trợ tự động đa phân hạng VRAM (`--models auto`):
+     - **≥ 18 GB VRAM** (Colab **H100 80 GB**, **A100 40/80 GB**, **L4 24 GB**, native BF16): `Qwen/Qwen2.5-7B-Instruct` (`L=28, d=3.584, H_kv=4, 56 KiB/tok`) & `Qwen/Qwen2.5-3B-Instruct`.
+     - **8–17 GB VRAM** (Colab/Kaggle **T4 16 GB**, FP16): `Qwen/Qwen2.5-3B-Instruct` (`36 KiB/tok`).
+     - **< 8 GB VRAM** (GPU cục bộ **GTX 1650 4 GB**, Turing `sm_75` TU117 không có Tensor Core): tự kiểm định GEMM và chạy **`Qwen/Qwen2.5-0.5B-Instruct` FP32 SIMT** (`2,96` vs `0,29 TFLOPS` FP16 — nhanh hơn `10,2×`, `L=24, d=896, H_kv=2, 24 KiB/tok`).
+   - Đo bằng sự kiện phần cứng CUDA (`torch.cuda.Event`): đường cong bất đối xứng **Prefill–Decode** (`E1`), băng thông **Pinned vs. Pageable PCIe H2D/D2H** & chồng lấp theo lớp tuân thủ chặn Amdahl `T_xfer / L_layer` (`E2`), nhiễu đuôi **TBT P99 Coupled vs. Disaggregated** (`E3`), và phát lại không thiên lệch 100 yêu cầu tuần tự từ `conversation_trace.jsonl` tách riêng thời gian H2D với ghép tensor (`E3b`).
+2. **Tầng 2 — Mô phỏng Sự kiện Rời rạc Hiệu chuẩn trên 3 Dấu vết Công khai FAST '25 (`E4–E7` & Ablations)**:
+   - Chạy trực tiếp trên cả 3 tập dấu vết sản xuất chính thức từ `kvcache-ai/Mooncake` (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`, `B_blk = 512` token, xác thực SHA-256 trong `data/traces/MANIFEST.json`) dưới hai hồ sơ song song (`fast25_reference` và `gpu_calibrated`):
+     - **E4 (Bảng 1 gốc)**: So sánh chính sách đẩy khối **`LRU`**, **`LFU`** và **`LengthAware`** (bảo toàn tính hợp lệ cây tiền tố) từ `1k` tới `∞` khối, bao gồm đúng mốc **3 triệu token = `5.859` khối** (`B_blk = 512`) cho so sánh Global vs. Local cache.
+     - **E5 (Hình 8 gốc)**: Đối chiếu `Random`, `Load-Balancing`, `Cache-Aware`, `KVCache-Centric` và biến thể mở rộng **`KVCache-Adaptive`** (điều chỉnh ngưỡng di chuyển theo độ nghẽn mạng) kèm quét độ nhạy `θ ∈ {1,25; 1,5; 2,0; 3,0; 5,0}`.
+     - **E6 (Hình 11–13 gốc)**: Đánh giá đầu–cuối 5 hệ thống (`vLLM-Coupled`, `vLLM-ChunkedPrefill` 512-token, `Disagg-LB`, `Mooncake-NoReject`, `Mooncake-Full`) trên ArXiv/L-Eval (`E6a`), ngữ cảnh dài `16k–128k` (`E6b`, `n = 8` hạt giống Poisson độc lập) và dấu vết thực 20 nút `10P+10D vs. 20M` (`E6c`).
+     - **E7 (Bảng 3 & Hình 9 gốc)**: Kiểm soát quá tải 2× với `Baseline`, `Naive-ER` và **`Prediction-Based Early Rejection`** (§7.4 uniform elapsed-time projection) trên chuỗi thời gian 20 phút.
+     - **Ablation & Kiểm định Thống kê**: Quét tỷ lệ `P:D` (`1P+7D` → `7P+1D`), quét băng thông `1 → 190 GB/s` qua điểm ngưỡng Công thức (3) (báo cáo tường minh cả **Peak 100%** và **MFU 45%** với hệ số SwiGLU chính xác), kiểm định Wilcoxon ghép cặp theo yêu cầu (`req_id`), *block-bootstrap* 60 giây (CI 95%) và McNemar/z-test.
+
+---
+
+## 2. Cấu trúc Thư mục
 
 ```text
 Mooncake-CK-Nhom09/
 ├── data/
-│   ├── README.md                 # Nguồn, schema và SHA256 của 3 bộ trace FAST '25
-│   └── traces/                   # conversation_trace, toolagent_trace, synthetic_trace (.jsonl)
+│   ├── README.md                         # Nguồn, schema và SHA-256 của 3 bộ trace FAST '25
+│   └── traces/                           # conversation_trace, toolagent_trace, synthetic_trace (.jsonl) + MANIFEST.json
 ├── src/
-│   └── mooncake_repro/           # Thư viện Python: profiler GPU, loader trace, simulator, thực nghiệm
-├── notebooks/                    # Notebook chạy trên Google Colab Pro+ (có fallback Kaggle)
-├── results/                      # Kết quả thực nghiệm (.json, .csv) dùng trực tiếp cho báo cáo
-├── figures/                      # Biểu đồ chuẩn học thuật (.png) trích vào báo cáo IMRaD & slide
-├── report/                       # Mã nguồn dựng báo cáo chuẩn IMRaD (.docx)
-├── slides/                       # Mã nguồn dựng slide thuyết trình 10 phút (.pptx)
-├── demo/                         # Demo tương tác phục vụ phần trình bày & Q&A (5 phút)
-├── tests/                        # Kiểm thử đơn vị (pytest) cho simulator, cache & parser trace
-├── 09/                           # Thư mục đóng gói nộp bài Nhóm 09 (báo cáo, slide, link GitHub)
+│   └── mooncake_repro/
+│       ├── paper_benchmarks.py           # Mốc số liệu gốc [1, 6] & 8 công thức giải tích (Peak/MFU45, SwiGLU, Amdahl)
+│       ├── trace_loader.py               # Bộ nạp & xác thực SHA-256 dấu vết FAST '25
+│       ├── gpu_profiler.py               # Tầng 1: Đo vi chuẩn GPU thực E1–E3b (H100/A100/L4/T4/GTX1650)
+│       ├── simulator.py                  # Tầng 2: Bộ mô phỏng phân tách P/D, LRU/LFU/LengthAware, ER §7.4
+│       ├── experiments.py                # Điều phối thực nghiệm E4–E7, Ablations, kiểm định thống kê & --resume
+│       └── plot_figures.py               # Sinh 6 hình báo cáo + 3 hình slide large-font (300 DPI)
+├── notebooks/
+│   └── 01_mooncake_colab_experiments.ipynb # Notebook chạy 1-click trên Colab GPU (H100/A100/L4/T4) & local CUDA
+├── results/                              # Dữ liệu kết quả thực đo (.json) dùng cho chế độ --strict
+├── figures/                              # 6 biểu đồ IMRaD (fig1..fig6.png) + 3 biểu đồ slide (slide_fig5/6/8.png)
+├── report/                               # Trình dựng báo cáo IMRaD chuẩn DUT (OMML native, 12–15 trang chính)
+├── slides/                               # Trình dựng slide thuyết trình 10 phút (11 slides, <= 82 từ/slide)
+├── demo/                                 # Trình dựng Demo tương tác HTML ngoại tuyến (0-CDN, 5 tabs)
+├── docs/
+│   └── QA_DEFENSE_PLAYBOOK.md            # Kịch bản Demo 2:30 từng cú nhấp chuột & 15 câu hỏi Q&A bảo vệ
+├── tests/
+│   └── test_mooncake_repro.py            # Bộ kiểm thử tự động (pytest) ràng buộc vật lý & hệ thống
+├── 09/                                   # Thư mục đóng gói nộp bài Nhóm 09 (CHỈ chứa báo cáo + slide + link GitHub)
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## Hướng dẫn chạy nhanh (Quickstart)
+## 3. Hướng dẫn Cài đặt & Tái lập Đầy đủ (CLI & Colab)
 
-### 1. Chạy cục bộ (kiểm thử & mô phỏng trên trace FAST '25)
+### Cách A — Chạy 1-Click trên Google Colab (Khuyến nghị H100 / A100 / L4)
+
+1. Nhấn nút **Open in Colab** ở đầu trang để mở `notebooks/01_mooncake_colab_experiments.ipynb`.
+2. Chọn **Runtime → Change runtime type → GPU** (`H100`, `A100`, `L4` hoặc `T4`).
+3. Notebook tự nhận diện môi trường (`COLAB` → `KAGGLE` → `LOCAL`) và đồng bộ mã nguồn. Mặc định `USE_DRIVE = False` (lưu tại workspace cục bộ); bật `USE_DRIVE = True` ở ô cấu hình nếu muốn lưu checkpoint bền vững sang Google Drive.
+4. Chạy tuần tự toàn bộ các ô (**Run all**): notebook có hỗ trợ `--ckpt-dir` cho Tầng 1 và `--resume` cho Tầng 2 để tiếp tục an toàn nếu ngắt kết nối.
+
+### Cách B — Chạy cục bộ (CUDA GPU hoặc CPU cho Tầng 2 & Kiểm thử)
 
 ```bash
+# 1. Sao chép kho mã nguồn và cài đặt phụ thuộc
 git clone https://github.com/BenWork17/mooncake-fast25-repro-nhom09.git
 cd mooncake-fast25-repro-nhom09
 pip install -r requirements.txt
-pytest tests/
+
+# 2. Tầng 1: Đo vi chuẩn GPU thực (tự động chọn model theo VRAM: H100/A100/L4/T4/GTX1650)
+python -m src.mooncake_repro.gpu_profiler --out results/gpu_profile.json --ckpt-dir results/ckpt --models auto
+
+# (Chỉ dùng để kiểm tra cú pháp nhanh trên máy không có GPU; chế độ --strict sẽ từ chối dry-run)
+# python -m src.mooncake_repro.gpu_profiler --dry-run --out _tmp/dry_gpu_profile.json
+
+# 3. Tầng 2: Chạy toàn bộ thực nghiệm E4–E7 + Ablations trên 3 dấu vết FAST '25 (hỗ trợ --resume)
+python -m src.mooncake_repro.experiments --gpu-profile results/gpu_profile.json --out-dir results --resume
+
+# 4. Sinh toàn bộ 6 hình báo cáo + 3 hình slide (300 DPI)
+python -m src.mooncake_repro.plot_figures --results-dir results --fig-dir figures
+
+# 5. Chạy bộ kiểm thử tự động (ràng buộc Amdahl, SwiGLU Eq.3, prefix-tree E4, E6c, E7, strict guard)
+pytest -v tests/
+
+# 6. Biên dịch 3 sản phẩm cuối cùng ở chế độ --strict (từ chối tuyệt đối dry_run hoặc fast_mode)
+python report/build_imrad_report.py --results-dir results --fig-dir figures --out report/BaoCao_IMRaD_Mooncake_Nhom09.docx --strict
+python slides/build_imrad_slides.py --results-dir results --fig-dir figures --out slides/Slide_Mooncake_IMRaD_Nhom09.pptx --strict --export-pdf
+python demo/build_demo.py --results-dir results --out demo/Demo_Mooncake_Nhom09.html --strict
 ```
 
-### 2. Chạy thực nghiệm GPU đầy đủ trên Google Colab Pro+ (hoặc Kaggle GPU)
+---
 
-1. Mở notebook `notebooks/01_mooncake_colab_experiments.ipynb` bằng nút **Open in Colab** ở đầu trang (chọn Runtime **A100** hoặc **L4**).
-2. Notebook tự động nhận diện môi trường (`COLAB` → `KAGGLE` → `LOCAL`), mount Google Drive để lưu checkpoint an toàn, đọc 3 bộ trace trong `data/traces/` (tự tải từ `kvcache-ai/Mooncake` nếu thiếu), chạy Tier 1 (GPU LLM profiling) và Tier 2 (trace-driven evaluation), sau đó xuất `results/` và `figures/`.
+## 4. Kết quả Tái lập Thực nghiệm vs. Bài báo gốc Mooncake (`dry_run=false`, `fast_mode=false`)
 
-*(Hướng dẫn dòng lệnh chi tiết cho từng module sẽ được cập nhật đầy đủ khi các thành phần hoàn thiện.)*
+Toàn bộ kết quả dưới đây thu trực tiếp từ **NVIDIA GeForce GTX 1650 (4 GB VRAM, FP32 SIMT)** và chạy đầy đủ 3 tập dấu vết công khai FAST '25 (`23.608` toolagent + `12.031` conversation + `3.993` synthetic, `n = 8` hạt giống Poisson; **`all_directional_matches = True` (9/9)**, **`pytest`: 16/16 PASS**):
+
+| Thực nghiệm | Mốc Bài báo gốc (`[1, 6]`) | Kết quả Tái lập Nhóm 09 (`results/`) | Sai khác / Kiểm định |
+| :--- | :--- | :--- | :--- |
+| **E1 — P/D Asymmetry** | §2, Hình 2 (`LLaMA2-70B`) | `Qwen2.5-0.5B` (FP32, GTX 1650): Prefill **`R² = 0,9899`** (`8k`: `6.241→788 ms`, `7,9×` @90% hit); Decode **`R² = 0,9104`** | Khớp định tính 100%; GEMM FP32 `2,96` vs FP16 `0,29 TFLOPS` (`10,2×`) |
+| **E2 — Layer-wise & Eq. (3)** | §5.2 Hình 7 (`8,6× @128k`); FAST '25 (`5,86 / 18,57 GB/s`) | Pinned PCIe **`6,63 / 5,57 GB/s`** (`1,18×` Pageable, `B_min = 0,052 GB/s`, headroom `128,5×`); Layer-wise **`24,00× ≤ 24`** lớp | Tuân thủ chặt Amdahl `≤ L_layer`; Ref `17,16× ≤ 80` lớp |
+| **E3 & E3b — TBT & Calib** | §8.1.3 Hình 13 (`vLLM` đuôi > 2–3 s) | TBT P99 GPU: **`6.670,3 ms`** (Coupled) vs **`106,3 ms`** (Disagg, **giảm `62,77×`**); E3b 100 req tuần tự: `MAPE = 19,27%`, `R² = 0,6810` | Trúng sâu ≥ 25% nhanh **`4,8×`** (`1.908,9→397,3 ms`); nông 1 khối bị fallback 4D-mask SDPA |
+| **E4 — Cache Eviction** | §4.2 Bảng 1 (`LRU 55→54→46→34%`, `LFU 50% @30k`) | `LRU 55,25→53,68→46,03→34,01%` (**`MAE = 0,15 đ%`**); `LFU 50,3% @30k` (**`MAE = 0,26 đ%`**); `LengthAware` **`MAE = 2,13 đ%`** | `prefix_tree_valid = True`; Conv 3M (`5.859` khối): Global `13,6%` vs Local `5,3%` |
+| **E5 — Prefill Scheduling** | §6.2 Hình 8 (`KVC 6,26 s` vs `LB 60,41 s` vs `Rnd 92,07 s`) | Ref: `Rnd 14,95 → LB 1,97 → CA 1,07 → KVC 0,89 ≈ Adp 0,89 s` (`p = 0,353`); GTX 1650: `14,65 → 14,06 s` (**`-4,0%`**); Nghẽn 5 GB/s: `1,398 → 1,381 s` | `KVCache-Adaptive` thắng rõ trên liên kết hẹp (`p = 1,93×10⁻¹⁸` & `5,12×10⁻⁴⁷`) |
+| **E6 — End-to-End (E6a–c)** | §8.1 Hình 11–13 (`ArXiv +20%`, `L-Eval +40%`, `16k–128k +50–525%`, `Real +75%`) | E6a: `ArXiv +147,4%`, `L-Eval +360,3%`; E6b: `+55,7%..+654,3%` (`p = 0,00781`); E6c Ref TBT SLO: **`55,94% < 94,63% < 100,0%`**, Goodput **`+78,75%`** (`+33,57%` trên GTX 1650) | Thứ tự chuẩn `vLLM < Chunked < Mooncake` (`McNemar p < 0,001`, Δ E6c = `+3,8 đ%`) |
+| **E7 — Early Rejection 2×** | §7–8.2 Bảng 3 (`4.183 → 3.771 → 3.589`, `-14,20%`) | Ref: **`4.263 → 4.024 → 3.891 (-8,73%)`**, Goodput `10,94 → 11,07 → 11,15 req/s`, lãng phí **`3.590 → 1.409 GPU·s (-60,75%)`**, `σ: 0,0755 → 0,0724` | GTX 1650 (`29P+8D`): `2.471 → 2.258 (-8,6%)`, tiết kiệm `47,15%` công prefill |
+| **Ablations (P:D & BW)** | Điểm cân bằng P:D & ngưỡng Công thức (3) | P:D tối ưu **`4P+4D`** (`4,04 req/s`); Băng thông `1→190 GB/s`: TTFT **`904,7 → 11,45 (@12,5) → 4,48 (@25) → 2,78 s (@190 GB/s)`** | Bão hòa TTFT ngay sau điểm cắt `5,86 GB/s` tới vùng `25 GB/s` |
+
+> Toàn bộ dữ liệu gốc kiểm chứng nằm trong `results/gpu_profile.json`, `results/exp_*.json`, `results/comparison_vs_paper.json` và `results/summary_all.json`.
+
+---
+
+## 5. Phân công Nhiệm vụ & Đóng góp Cá nhân (Nhóm 09 — 50% / 50%)
+
+| Thành viên (MSSV · Lớp) | Phụ trách Mã nguồn & Thực nghiệm | Phụ trách Báo cáo, Slide & Bảo vệ | Tỷ lệ |
+| :--- | :--- | :--- | :---: |
+| **Phan Gia Bảo**<br>`102220265` · `22T_Nhat1` | Khởi tạo kho GitHub, tích hợp 3 dấu vết FAST '25 & SHA-256; lập trình Tầng 1 `gpu_profiler.py` (`E1–E3b` trên GPU CUDA) và notebook `01_mooncake_colab_experiments.ipynb`; xây dựng trình dựng báo cáo IMRaD OMML (`report/*`). | Viết Mục 1 (Giới thiệu), Mục 2 (Phương pháp & 8 công thức OMML), Mục 3.1 (Vi chuẩn GPU) và Phụ lục C; trình bày **S01–S05 (`00:00–04:35`)** & Demo GitHub/Colab (`1:00`). | **50%** |
+| **Đoàn Công Tuấn Vũ**<br>`102220304` · `22T_Nhat1` | Lập trình Tầng 2 (`paper_benchmarks.py`, `trace_loader.py`, `simulator.py`, `experiments.py` cho `E4–E7` & Ablations); xây dựng `plot_figures.py` (9 hình 300 DPI), bộ kiểm thử `tests/test_mooncake_repro.py` và Demo tương tác ngoại tuyến `demo/build_demo.py`. | Viết Mục 3.2–3.4 (Kết quả `E4–E7` & Bảng đối chiếu bài báo gốc), Mục 4 (Thảo luận & lý giải 5 nguyên nhân Δ), Phụ lục A–B; trình bày **S06–S11 (`04:35–09:25`)** & Demo HTML (`1:30`). | **50%** |
+
+---
+
+## 6. Checklist Chia sẻ Giảng viên & Nộp bài Cuối kỳ (Hạn `20:00 13/12`)
+
+- [ ] **Chia sẻ kho GitHub TRƯỚC giờ nộp**: Đảm bảo kho công khai và đã mời cộng tác tài khoản giảng viên **`ninhkhanhduy@gmail.com`** (*Settings → Collaborators → Add people*).
+- [ ] **Lịch sử commit minh bạch hai thành viên**: Xác nhận lịch sử commit trên nhánh `main` ghi nhận đóng góp thực tế của cả **Phan Gia Bảo** và **Đoàn Công Tuấn Vũ**.
+- [ ] **Kiểm định `--strict` & `pytest`**: Chạy `pytest -v tests/` (100% PASS) và biên dịch đủ Báo cáo, Slide, Demo từ dữ liệu thực (`dry_run=false`, `fast_mode=false`).
+- [ ] **Thư mục nộp bài `09/`** (tải lên trong khung 5 phút lúc `20:00 13/12` — **KHÔNG** đưa mã nguồn vào thư mục `09/`):
+  - `BaoCao_IMRaD_Mooncake_Nhom09.pdf` (và `.docx`, phần chính 12–15 trang, phụ lục ≤ 20 trang)
+  - `Slide_Mooncake_IMRaD_Nhom09.pptx` (và `.pdf`)
+  - `GitHub_Link_Nhom09.txt` (chứa đường dẫn `https://github.com/BenWork17/mooncake-fast25-repro-nhom09`)
+- [ ] **Bản cứng (Hard-copy)**: Vì tổng số trang (báo cáo chính + phụ lục) > 15 trang → **đóng bìa mềm** theo đúng quy định của giảng viên.

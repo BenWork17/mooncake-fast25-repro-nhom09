@@ -1,0 +1,17 @@
+Kho mã nguồn GitHub chính thức — Nhóm 09 (Học phần: Các Hệ Thống Thông Minh K22 — DUT)
+========================================================================================
+
+Đường dẫn kho mã nguồn (GitHub):
+https://github.com/BenWork17/mooncake-fast25-repro-nhom09
+
+Đề tài:
+Tái lập thực nghiệm và đánh giá hiệu chuẩn GPU kiến trúc phân tán lấy KVCache làm trung tâm (Mooncake — USENIX FAST '25) cho phục vụ mô hình ngôn ngữ lớn
+
+Thông tin Nhóm 09 (Lớp 22T_Nhat1 — Khoa CNTT, Trường Đại học Bách khoa, ĐHĐN):
+- Sinh viên 1: Phan Gia Bảo — MSSV: 102220265 (50%)
+- Sinh viên 2: Đoàn Công Tuấn Vũ — MSSV: 102220304 (50%)
+- Giảng viên hướng dẫn: TS. Ninh Khánh Duy
+
+Ghi chú chia sẻ & kiểm chứng:
+- Kho mã nguồn ở chế độ công khai (Public) và chia sẻ quyền cộng tác với giảng viên hướng dẫn (ninhkhanhduy@gmail.com) trước thời hạn nộp bài (20:00 ngày 13/12).
+- Bao gồm đầy đủ: README hướng dẫn chạy, 3 tập dấu vết công khai USENIX FAST '25 (kèm mã kiểm chứng SHA-256), mã nguồn Tầng 1 (GPU CUDA) & Tầng 2 (mô phỏng sự kiện rời rạc), notebook Colab, kết quả thực đo (dry_run=false, fast_mode=false), 9 biểu đồ 300 DPI, bộ kiểm thử tự động pytest (16/16 PASS), và demo tương tác HTML ngoại tuyến (demo/Demo_Mooncake_Nhom09.html).

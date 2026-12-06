@@ -56,7 +56,8 @@ Mooncake-CK-Nhom09/
 ├── slides/                               # Trình dựng slide thuyết trình 10 phút (11 slides, <= 82 từ/slide)
 ├── demo/                                 # Trình dựng Demo tương tác HTML ngoại tuyến (0-CDN, 5 tabs)
 ├── docs/
-│   └── QA_DEFENSE_PLAYBOOK.md            # Kịch bản Demo 2:30 từng cú nhấp chuột & 15 câu hỏi Q&A bảo vệ
+│   ├── QA_DEFENSE_PLAYBOOK.md            # Kịch bản Demo 2:30 từng cú nhấp chuột & 15 câu hỏi Q&A bảo vệ
+│   └── DEFENSE_CRITIQUE_LOG.md           # Nhật ký phản biện độc lập 2 vòng (Systems, Academic, Defense) & đối chiếu xử lý
 ├── tests/
 │   └── test_mooncake_repro.py            # Bộ kiểm thử tự động (pytest) ràng buộc vật lý & hệ thống
 ├── 09/                                   # Thư mục đóng gói nộp bài Nhóm 09 (CHỈ chứa báo cáo + slide + link GitHub)
@@ -116,10 +117,10 @@ Toàn bộ kết quả dưới đây thu trực tiếp từ **NVIDIA GeForce GTX
 | **E2 — Layer-wise & Eq. (3)** | §5.2 Hình 7 (`8,6× @128k`); FAST '25 (`5,86 / 18,57 GB/s`) | Pinned PCIe **`6,63 / 5,57 GB/s`** (`1,18×` Pageable, `B_min = 0,052 GB/s`, headroom `128,5×`); Layer-wise **`24,00× ≤ 24`** lớp | Tuân thủ chặt Amdahl `≤ L_layer`; Ref `17,16× ≤ 80` lớp |
 | **E3 & E3b — TBT & Calib** | §8.1.3 Hình 13 (`vLLM` đuôi > 2–3 s) | TBT P99 GPU: **`6.670,3 ms`** (Coupled) vs **`106,3 ms`** (Disagg, **giảm `62,77×`**); E3b 100 req tuần tự: `MAPE = 19,27%`, `R² = 0,6810` | Trúng sâu ≥ 25% nhanh **`4,8×`** (`1.908,9→397,3 ms`); nông 1 khối bị fallback 4D-mask SDPA |
 | **E4 — Cache Eviction** | §4.2 Bảng 1 (`LRU 55→54→46→34%`, `LFU 50% @30k`) | `LRU 55,25→53,68→46,03→34,01%` (**`MAE = 0,15 đ%`**); `LFU 50,3% @30k` (**`MAE = 0,26 đ%`**); `LengthAware` **`MAE = 2,13 đ%`** | `prefix_tree_valid = True`; Conv 3M (`5.859` khối): Global `13,6%` vs Local `5,3%` |
-| **E5 — Prefill Scheduling** | §6.2 Hình 8 (`KVC 6,26 s` vs `LB 60,41 s` vs `Rnd 92,07 s`) | Ref: `Rnd 14,95 → LB 1,97 → CA 1,07 → KVC 0,89 ≈ Adp 0,89 s` (`p = 0,353`); GTX 1650: `14,65 → 14,06 s` (**`-4,0%`**); Nghẽn 5 GB/s: `1,398 → 1,381 s` | `KVCache-Adaptive` thắng rõ trên liên kết hẹp (`p = 1,93×10⁻¹⁸` & `5,12×10⁻⁴⁷`) |
-| **E6 — End-to-End (E6a–c)** | §8.1 Hình 11–13 (`ArXiv +20%`, `L-Eval +40%`, `16k–128k +50–525%`, `Real +75%`) | E6a: `ArXiv +147,4%`, `L-Eval +360,3%`; E6b: `+55,7%..+654,3%` (`p = 0,00781`); E6c Ref TBT SLO: **`55,94% < 94,63% < 100,0%`**, Goodput **`+78,75%`** (`+33,57%` trên GTX 1650) | Thứ tự chuẩn `vLLM < Chunked < Mooncake` (`McNemar p < 0,001`, Δ E6c = `+3,8 đ%`) |
-| **E7 — Early Rejection 2×** | §7–8.2 Bảng 3 (`4.183 → 3.771 → 3.589`, `-14,20%`) | Ref: **`4.263 → 4.024 → 3.891 (-8,73%)`**, Goodput `10,94 → 11,07 → 11,15 req/s`, lãng phí **`3.590 → 1.409 GPU·s (-60,75%)`**, `σ: 0,0755 → 0,0724` | GTX 1650 (`29P+8D`): `2.471 → 2.258 (-8,6%)`, tiết kiệm `47,15%` công prefill |
-| **Ablations (P:D & BW)** | Điểm cân bằng P:D & ngưỡng Công thức (3) | P:D tối ưu **`4P+4D`** (`4,04 req/s`); Băng thông `1→190 GB/s`: TTFT **`904,7 → 11,45 (@12,5) → 4,48 (@25) → 2,78 s (@190 GB/s)`** | Bão hòa TTFT ngay sau điểm cắt `5,86 GB/s` tới vùng `25 GB/s` |
+| **E5 — Prefill Scheduling** | §6.2 Hình 8 (`KVC 6,26 s` vs `LB 60,41 s` vs `Rnd 92,07 s`) | Ref: `Rnd 14,95 → LB 1,97 → CA 1,07 → KVC 0,89 ≈ Adp 0,89 s`; GTX 1650: `14,65 ≈ 14,65 s`; Nghẽn 5 GB/s: **`1,398 → 1,371 s (-1,88%)`** | `KVCache-Adaptive` thắng rõ khi nghẽn (`5 GB/s`, `p = 7,77×10⁻⁵⁰ < 0,001`) |
+| **E6 — End-to-End (E6a–c)** | §8.1 Hình 11–13 (`ArXiv +20%`, `L-Eval +40%`, `16k–128k +50–525%`, `Real +75%`) | E6a (`3P+1D` / tốt nhất `2P+2D`): `ArXiv +147,4%` (`+2,7%` vs Chunked), `L-Eval +693,3%` (`+9,8%` vs Chunked); E6b: `+55,7%..+135,0%` (`24/24` không cắt ngọn, `p = 0,00781`); E6c Ref TBT SLO: **`55,9% < 79,8% < 100,0%`**, Goodput **`+78,8%`** (`+33,6%` trên GTX 1650) | Thứ tự chuẩn `vLLM < Chunked < Mooncake` (`McNemar p < 0,001`, Δ E6c = `+3,8 đ%`) |
+| **E7 — Early Rejection 2×** | §7–8.2 Bảng 3 (`4.183 → 3.771 → 3.589`, `-14,20%`) | Ref (`8P+8D`): **`4.263 → 4.024 → 3.921 (-8,02%)`**, Goodput `10,94 → 11,07 → 11,13 req/s`, lãng phí **`3.590 → 1.264 GPU·s (-64,79%)`**, `σ(D): 0,0755 → 0,0749` | GTX 1650 (`29P+8D`): **`2.471 → 2.210 → 2.182 (-11,70%)`**, tiết kiệm **`46,75%`** công prefill |
+| **Ablations (P:D & BW)** | Điểm cân bằng P:D & ngưỡng Công thức (3) | P:D tối ưu **`4P+4D`** (`4,04 req/s`); Băng thông `1→190 GB/s`: TTFT **`838,77 → 1,77 (@12,5) → 1,35 (@25) → 1,13 s (@190 GB/s)`**, Goodput **`0,15 → 8,95 → 8,96 req/s`** | Tăng đơn điệu **58,8×** Goodput ngay qua điểm cắt `5,86 GB/s` (0 sụp đổ Decode) |
 
 > Toàn bộ dữ liệu gốc kiểm chứng nằm trong `results/gpu_profile.json`, `results/exp_*.json`, `results/comparison_vs_paper.json` và `results/summary_all.json`.
 

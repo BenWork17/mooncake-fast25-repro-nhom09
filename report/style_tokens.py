@@ -2,13 +2,12 @@
 
 Visual/typography tokens extracted from reference file:
   E:\\2026\\DUT\\DSS\\SauGK\\22Nh15-DSS-102220265-102220267\\22Nh15-DSS-BaoCao-102220265-102220267.docx
-Strict separation rule:
-  - Typography, A4 margins (T=2.5, B=2.5, L=3.5, R=2.0 cm), Times New Roman
-    monochrome styling (#000000, zero cell shading), header/footer, and the
-    DUT 2-logo cover layout follow the verified DUT reference aesthetics.
-  - Content and section structure strictly follow the IMRaD scientific paper
-    standard (vojs.vn) + professor's final exam constraints (12-15 pages main
-    paper, 5-10 core math equations in Methods, Appendix <= 20 pages).
+Hardened against Round 1 Defense Critique (A-C4, A-C10, A-C11):
+  - Nested inline rich-run parsing (`code`, _{sub}, ^{sup} INSIDE **bold**/*italic*)
+  - Strict leak verification (catches **, `, _{, ^{, ![ , ```, None, NaN, DRY-RUN)
+  - Full-width readable figure embedding (15.3 cm wide, max_height_cm 8.5-9.5 cm)
+  - Keep-together support for short tables (zero awkward 1+5 or 1+1 page splits)
+  - Unified typography defaults (12.0 pt / 1.28 line spacing) targeting 13-14 main pages
 """
 
 from __future__ import annotations
@@ -30,7 +29,6 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Pt, RGBColor
-from lxml import etree as ET
 from PIL import Image
 
 from omml_helper import insert_equation_table
@@ -48,7 +46,9 @@ USABLE_WIDTH_CM = 15.5
 MAX_FIG_HEIGHT_CM = 18.5
 HEADER_DIST_CM = 1.27
 FOOTER_DIST_CM = 1.27
-RIGHT_TAB_DXA = 8787  # 15.5 cm * 566.929 dxa/cm
+
+DEFAULT_BODY_PT = 12.0
+DEFAULT_LINE_SPACING = 1.22
 
 FONT_MAIN = "Times New Roman"
 FONT_CODE = "Courier New"
@@ -150,7 +150,7 @@ def _configure_style(
         del col.attrib[qn("w:themeColor")]
 
 
-def _set_doc_defaults(doc: Document, body_pt: float = 13.0) -> None:
+def _set_doc_defaults(doc: Document, body_pt: float = DEFAULT_BODY_PT) -> None:
     styles_el = doc.styles.element
     docDefaults = styles_el.find(qn("w:docDefaults"))
     if docDefaults is None:
@@ -186,7 +186,11 @@ def _get_or_add_style(doc: Document, name: str, stype=WD_STYLE_TYPE.PARAGRAPH):
         return doc.styles.add_style(name, stype)
 
 
-def setup_styles(doc: Document, body_pt: float = 13.0, line_spacing: float = 1.4) -> None:
+def setup_styles(
+    doc: Document,
+    body_pt: float = DEFAULT_BODY_PT,
+    line_spacing: float = DEFAULT_LINE_SPACING,
+) -> None:
     """Configure clean monochrome Times New Roman styles matching DUT reference."""
     _set_doc_defaults(doc, body_pt=body_pt)
 
@@ -194,55 +198,55 @@ def setup_styles(doc: Document, body_pt: float = 13.0, line_spacing: float = 1.4
     _configure_style(normal, body_pt, bold=False, italic=False)
     npf = normal.paragraph_format
     npf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    npf.first_line_indent = Cm(1.0)
+    npf.first_line_indent = Cm(0.95)
     npf.line_spacing = line_spacing
     npf.space_before = Pt(0)
-    npf.space_after = Pt(3.5)
+    npf.space_after = Pt(2.0)
 
     h1 = doc.styles["Heading 1"]
-    _configure_style(h1, 15.0, bold=True, all_caps=True)
+    _configure_style(h1, 14.5, bold=True, all_caps=True)
     h1pf = h1.paragraph_format
     h1pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
     h1pf.first_line_indent = Cm(0)
     h1pf.left_indent = Cm(0)
-    h1pf.line_spacing = 1.3
-    h1pf.space_before = Pt(12)
-    h1pf.space_after = Pt(5)
+    h1pf.line_spacing = 1.22
+    h1pf.space_before = Pt(10)
+    h1pf.space_after = Pt(4)
     h1pf.keep_with_next = True
     h1pf.keep_together = True
-    h1pf.page_break_before = False  # IMRaD paper flows cleanly without half-empty pages
+    h1pf.page_break_before = False
 
     h2 = doc.styles["Heading 2"]
-    _configure_style(h2, 13.5, bold=True)
+    _configure_style(h2, 13.0, bold=True)
     h2pf = h2.paragraph_format
     h2pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
     h2pf.first_line_indent = Cm(0)
     h2pf.left_indent = Cm(0)
-    h2pf.line_spacing = 1.3
-    h2pf.space_before = Pt(9)
-    h2pf.space_after = Pt(3.5)
+    h2pf.line_spacing = 1.22
+    h2pf.space_before = Pt(7.5)
+    h2pf.space_after = Pt(2.5)
     h2pf.keep_with_next = True
 
     h3 = doc.styles["Heading 3"]
-    _configure_style(h3, 13.0, bold=True, italic=True)
+    _configure_style(h3, 12.0, bold=True, italic=True)
     h3pf = h3.paragraph_format
     h3pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
     h3pf.first_line_indent = Cm(0)
     h3pf.left_indent = Cm(0)
-    h3pf.line_spacing = 1.3
-    h3pf.space_before = Pt(6)
-    h3pf.space_after = Pt(2.5)
+    h3pf.line_spacing = 1.22
+    h3pf.space_before = Pt(5)
+    h3pf.space_after = Pt(2)
     h3pf.keep_with_next = True
 
     cap = _get_or_add_style(doc, "Caption", WD_STYLE_TYPE.PARAGRAPH)
-    _configure_style(cap, 12.0, bold=True, italic=True)
+    _configure_style(cap, 11.0, bold=True, italic=True)
     cpf = cap.paragraph_format
     cpf.alignment = WD_ALIGN_PARAGRAPH.CENTER
     cpf.first_line_indent = Cm(0)
     cpf.left_indent = Cm(0)
-    cpf.line_spacing = 1.2
-    cpf.space_before = Pt(3)
-    cpf.space_after = Pt(5)
+    cpf.line_spacing = 1.15
+    cpf.space_before = Pt(2.5)
+    cpf.space_after = Pt(4)
 
     for hname in ("Hyperlink", "FollowedHyperlink"):
         hst = _get_or_add_style(doc, hname, WD_STYLE_TYPE.CHARACTER)
@@ -365,7 +369,7 @@ def set_fixed_table_layout(table, widths_cm: list[float]) -> None:
             )
 
 
-def set_cell_margins(cell, top: int = 55, bottom: int = 55, left: int = 85, right: int = 85) -> None:
+def set_cell_margins(cell, top: int = 45, bottom: int = 45, left: int = 75, right: int = 75) -> None:
     tcPr = cell._tc.get_or_add_tcPr()
     old = tcPr.find(qn("w:tcMar"))
     if old is not None:
@@ -406,8 +410,8 @@ class IMRaDReportDoc:
         self,
         meta: PaperMeta,
         assets_dir: Path,
-        body_pt: float = 12.5,
-        line_spacing: float = 1.38,
+        body_pt: float = DEFAULT_BODY_PT,
+        line_spacing: float = DEFAULT_LINE_SPACING,
     ) -> None:
         self.meta = meta
         self.assets_dir = Path(assets_dir)
@@ -502,7 +506,7 @@ class IMRaDReportDoc:
 
         _cover_p(self.meta.report_label, 20.0, bold=True, space_before=44, space_after=8)
         _cover_p(self.meta.course_title, 18.0, bold=True, space_before=0, space_after=30)
-        _cover_p("Tên Đề Tài (Cấu trúc bài báo khoa học IMRaD):", 14.5, bold=True, space_before=0, space_after=10)
+        _cover_p("Tên Đề Tài:", 15.0, bold=True, space_before=0, space_after=10)
         _cover_p(self.meta.paper_title_vi, 15.5, bold=True, space_before=0, space_after=8, line_spacing=1.35)
         _cover_p(self.meta.paper_title_en, 12.5, bold=False, italic=True, space_before=0, space_after=48, line_spacing=1.25)
 
@@ -595,27 +599,27 @@ class IMRaDReportDoc:
         p_t = self.doc.add_paragraph()
         p_t.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_t.paragraph_format.first_line_indent = Cm(0)
-        p_t.paragraph_format.line_spacing = 1.25
+        p_t.paragraph_format.line_spacing = 1.22
         p_t.paragraph_format.space_before = Pt(0)
-        p_t.paragraph_format.space_after = Pt(4)
-        _set_run_font(p_t.add_run(self.meta.paper_title_vi), size_pt=15.0, bold=True)
+        p_t.paragraph_format.space_after = Pt(3)
+        _set_run_font(p_t.add_run(self.meta.paper_title_vi), size_pt=14.5, bold=True)
 
         p_en = self.doc.add_paragraph()
         p_en.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_en.paragraph_format.first_line_indent = Cm(0)
-        p_en.paragraph_format.line_spacing = 1.2
+        p_en.paragraph_format.line_spacing = 1.18
         p_en.paragraph_format.space_before = Pt(0)
-        p_en.paragraph_format.space_after = Pt(6)
-        _set_run_font(p_en.add_run(self.meta.paper_title_en), size_pt=11.5, italic=True)
+        p_en.paragraph_format.space_after = Pt(5)
+        _set_run_font(p_en.add_run(self.meta.paper_title_en), size_pt=11.0, italic=True)
 
         authors_line = ", ".join(f"{name} ({sid})" for name, _, sid in self.meta.students)
         p_auth = self.doc.add_paragraph()
         p_auth.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_auth.paragraph_format.first_line_indent = Cm(0)
-        p_auth.paragraph_format.line_spacing = 1.2
+        p_auth.paragraph_format.line_spacing = 1.15
         p_auth.paragraph_format.space_before = Pt(0)
         p_auth.paragraph_format.space_after = Pt(2)
-        _set_run_font(p_auth.add_run(f"{self.meta.group_label}: {authors_line}"), size_pt=11.5, bold=True)
+        _set_run_font(p_auth.add_run(f"{self.meta.group_label}: {authors_line}"), size_pt=11.0, bold=True)
 
         p_aff = self.doc.add_paragraph()
         p_aff.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -634,7 +638,7 @@ class IMRaDReportDoc:
         p_adv.paragraph_format.first_line_indent = Cm(0)
         p_adv.paragraph_format.line_spacing = 1.15
         p_adv.paragraph_format.space_before = Pt(0)
-        p_adv.paragraph_format.space_after = Pt(7)
+        p_adv.paragraph_format.space_after = Pt(6)
         _set_run_font(
             p_adv.add_run(f"Giảng viên hướng dẫn: {self.meta.advisor}"),
             size_pt=10.5,
@@ -660,40 +664,40 @@ class IMRaDReportDoc:
             )
         )
         cell = abs_tbl.rows[0].cells[0]
-        set_cell_margins(cell, 90, 90, 120, 120)
+        set_cell_margins(cell, 75, 75, 110, 110)
         set_row_flags(abs_tbl.rows[0])
 
         p_abs = cell.paragraphs[0]
         p_abs.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_abs.paragraph_format.first_line_indent = Cm(0)
-        p_abs.paragraph_format.line_spacing = 1.25
+        p_abs.paragraph_format.line_spacing = 1.20
         p_abs.paragraph_format.space_before = Pt(0)
-        p_abs.paragraph_format.space_after = Pt(4)
-        _set_run_font(p_abs.add_run("Tóm tắt — "), size_pt=11.5, bold=True)
-        self._add_rich_runs(p_abs, abstract_text, size_pt=11.5)
+        p_abs.paragraph_format.space_after = Pt(3)
+        _set_run_font(p_abs.add_run("Tóm tắt — "), size_pt=11.0, bold=True)
+        self._add_rich_runs(p_abs, abstract_text, size_pt=11.0)
 
         p_kw = cell.add_paragraph()
         p_kw.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_kw.paragraph_format.first_line_indent = Cm(0)
-        p_kw.paragraph_format.line_spacing = 1.2
+        p_kw.paragraph_format.line_spacing = 1.18
         p_kw.paragraph_format.space_before = Pt(2)
         p_kw.paragraph_format.space_after = Pt(0)
-        _set_run_font(p_kw.add_run("Từ khóa: "), size_pt=11.5, bold=True)
-        _set_run_font(p_kw.add_run("; ".join(keywords) + "."), size_pt=11.5, italic=True)
+        _set_run_font(p_kw.add_run("Từ khóa: "), size_pt=11.0, bold=True)
+        _set_run_font(p_kw.add_run("; ".join(keywords) + "."), size_pt=11.0, italic=True)
 
     # --- Content Primitives ------------------------------------------
     def h1(self, text: str, page_break_before: bool = False) -> None:
         p = self.doc.add_paragraph(style="Heading 1")
         p.paragraph_format.page_break_before = page_break_before
-        _set_run_font(p.add_run(text), size_pt=15.0, bold=True)
+        self._add_rich_runs(p, text, size_pt=14.5, base_bold=True)
 
     def h2(self, text: str) -> None:
         p = self.doc.add_paragraph(style="Heading 2")
-        _set_run_font(p.add_run(text), size_pt=13.5, bold=True)
+        self._add_rich_runs(p, text, size_pt=13.0, base_bold=True)
 
     def h3(self, text: str) -> None:
         p = self.doc.add_paragraph(style="Heading 3")
-        _set_run_font(p.add_run(text), size_pt=13.0, bold=True, italic=True)
+        self._add_rich_runs(p, text, size_pt=12.0, base_bold=True, base_italic=True)
 
     def _track_citations(self, text: str) -> None:
         for grp in re.findall(r"\[([0-9,\s\-–]+)\]", text):
@@ -708,34 +712,57 @@ class IMRaDReportDoc:
                 elif part.isdigit():
                     self.inline_citations.add(int(part))
 
-    def _add_rich_runs(self, para, text: str, size_pt: float) -> None:
-        tokens = re.split(
-            r"(\*\*(?:(?!\*\*).)+?\*\*|\*(?:(?!\*).)+?\*|`[^`]+`|_\{[^{}]+\}|\^\{[^{}]+\})",
-            text,
-        )
+    def _emit_inline_atoms(
+        self,
+        para,
+        text: str,
+        size_pt: float,
+        bold: bool = False,
+        italic: bool = False,
+    ) -> None:
+        """Render nested `code`, _{sub}, and ^{sup} atoms while preserving bold/italic."""
+        atoms = re.split(r"(`[^`]+`|_\{[^{}]+\}|\^\{[^{}]+\})", text)
+        for atom in atoms:
+            if not atom:
+                continue
+            if atom.startswith("`") and atom.endswith("`"):
+                _set_run_font(
+                    para.add_run(atom[1:-1]),
+                    name=FONT_CODE,
+                    size_pt=max(9.0, size_pt - 1.5),
+                    bold=bold,
+                    italic=italic,
+                )
+            elif atom.startswith("_{") and atom.endswith("}"):
+                r = para.add_run(atom[2:-1])
+                r.font.subscript = True
+                _set_run_font(r, size_pt=size_pt, bold=bold, italic=italic)
+            elif atom.startswith("^{") and atom.endswith("}"):
+                r = para.add_run(atom[2:-1])
+                r.font.superscript = True
+                _set_run_font(r, size_pt=size_pt, bold=bold, italic=italic)
+            else:
+                _set_run_font(para.add_run(atom), size_pt=size_pt, bold=bold, italic=italic)
+
+    def _add_rich_runs(
+        self,
+        para,
+        text: str,
+        size_pt: float,
+        base_bold: bool = False,
+        base_italic: bool = False,
+    ) -> None:
+        """Parse **bold** and *italic* wrappers, recursively rendering `code`/sub/sup inside."""
+        tokens = re.split(r"(\*\*(?:(?!\*\*).)+?\*\*|\*(?:(?!\*).)+?\*)", text)
         for tok in tokens:
             if not tok:
                 continue
             if tok.startswith("**") and tok.endswith("**"):
-                _set_run_font(para.add_run(tok[2:-2]), size_pt=size_pt, bold=True)
+                self._emit_inline_atoms(para, tok[2:-2], size_pt=size_pt, bold=True, italic=base_italic)
             elif tok.startswith("*") and tok.endswith("*") and len(tok) > 2:
-                _set_run_font(para.add_run(tok[1:-1]), size_pt=size_pt, italic=True)
-            elif tok.startswith("`") and tok.endswith("`"):
-                _set_run_font(
-                    para.add_run(tok[1:-1]),
-                    name=FONT_CODE,
-                    size_pt=max(9.5, size_pt - 1.5),
-                )
-            elif tok.startswith("_{") and tok.endswith("}"):
-                r = para.add_run(tok[2:-1])
-                r.font.subscript = True
-                _set_run_font(r, size_pt=size_pt)
-            elif tok.startswith("^{") and tok.endswith("}"):
-                r = para.add_run(tok[2:-1])
-                r.font.superscript = True
-                _set_run_font(r, size_pt=size_pt)
+                self._emit_inline_atoms(para, tok[1:-1], size_pt=size_pt, bold=base_bold, italic=True)
             else:
-                _set_run_font(para.add_run(tok), size_pt=size_pt)
+                self._emit_inline_atoms(para, tok, size_pt=size_pt, bold=base_bold, italic=base_italic)
 
     def p(self, text: str, indent: bool = True) -> None:
         self._track_citations(text)
@@ -748,11 +775,11 @@ class IMRaDReportDoc:
         self._track_citations(text)
         para = self.doc.add_paragraph(style="Normal")
         pf = para.paragraph_format
-        pf.left_indent = Cm(0.95)
+        pf.left_indent = Cm(0.85)
         pf.first_line_indent = Cm(-0.35)
         pf.space_before = Pt(0)
-        pf.space_after = Pt(3)
-        pf.line_spacing = max(1.25, self.line_spacing - 0.05)
+        pf.space_after = Pt(2.5)
+        pf.line_spacing = max(1.20, self.line_spacing - 0.04)
         self._add_rich_runs(para, "\u2022  " + text, size_pt=self.body_pt)
 
     def equation(self, mathml: str, fallback: str, appendix: bool = False) -> str:
@@ -773,20 +800,20 @@ class IMRaDReportDoc:
             self.omml_count += 1
         return label
 
-    def code_block(self, code_text: str, font_size: float = 9.0) -> None:
+    def code_block(self, code_text: str, font_size: float = 8.4) -> None:
         tbl = self.doc.add_table(rows=1, cols=1)
         tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         set_table_borders(tbl, border_sz=4, none=False)
         set_fixed_table_layout(tbl, [USABLE_WIDTH_CM])
         set_row_flags(tbl.rows[0])
         cell = tbl.rows[0].cells[0]
-        set_cell_margins(cell, 65, 65, 110, 110)
+        set_cell_margins(cell, 55, 55, 95, 95)
         lines = code_text.strip("\n").splitlines()
         for idx, ln in enumerate(lines):
             p = cell.paragraphs[0] if idx == 0 else cell.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.LEFT
             p.paragraph_format.first_line_indent = Cm(0)
-            p.paragraph_format.line_spacing = 1.12
+            p.paragraph_format.line_spacing = 1.10
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
             _set_run_font(p.add_run(ln if ln else " "), name=FONT_CODE, size_pt=font_size)
@@ -794,7 +821,7 @@ class IMRaDReportDoc:
         sp = self.doc.add_paragraph()
         sp.paragraph_format.first_line_indent = Cm(0)
         sp.paragraph_format.space_before = Pt(0)
-        sp.paragraph_format.space_after = Pt(3)
+        sp.paragraph_format.space_after = Pt(2.5)
 
     def table(
         self,
@@ -802,10 +829,11 @@ class IMRaDReportDoc:
         headers: list[str],
         rows: list[list[Any]],
         widths_cm: list[float],
-        font_size: float = 10.5,
+        font_size: float = 9.5,
         col_alignments: Optional[list[WD_ALIGN_PARAGRAPH]] = None,
-        pad_tb: int = 45,
+        pad_tb: int = 36,
         appendix_prefix: Optional[str] = None,
+        keep_together_rows: bool = False,
     ) -> str:
         self._track_citations(caption)
         if appendix_prefix:
@@ -818,11 +846,10 @@ class IMRaDReportDoc:
 
         p_cap = self.doc.add_paragraph(style="Caption")
         p_cap.paragraph_format.keep_with_next = True
-        p_cap.paragraph_format.space_before = Pt(5)
-        p_cap.paragraph_format.space_after = Pt(3)
-        _set_run_font(p_cap.add_run(f"Bảng {num_str}. {caption}"), size_pt=12.0, bold=True, italic=True)
+        p_cap.paragraph_format.space_before = Pt(4)
+        p_cap.paragraph_format.space_after = Pt(2.5)
+        self._add_rich_runs(p_cap, f"Bảng {num_str}. {caption}", size_pt=11.0, base_bold=True, base_italic=True)
 
-        # Normalize widths to exact USABLE_WIDTH_CM
         total_w = sum(widths_cm)
         norm_w = [round(w * USABLE_WIDTH_CM / total_w, 2) for w in widths_cm]
         norm_w[-1] = round(USABLE_WIDTH_CM - sum(norm_w[:-1]), 2)
@@ -832,60 +859,64 @@ class IMRaDReportDoc:
         set_table_borders(tbl, border_sz=4, none=False)
         set_fixed_table_layout(tbl, norm_w)
 
-        # Header row
         hrow = tbl.rows[0]
         set_row_flags(hrow, is_header=True)
         for j, htxt in enumerate(headers):
             c = hrow.cells[j]
             c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            set_cell_margins(c, pad_tb, pad_tb, 70, 70)
+            set_cell_margins(c, pad_tb, pad_tb, 60, 60)
             p = c.paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.first_line_indent = Cm(0)
-            p.paragraph_format.line_spacing = 1.12
+            p.paragraph_format.line_spacing = 1.10
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            _set_run_font(p.add_run(str(htxt)), size_pt=font_size, bold=True)
+            if keep_together_rows:
+                p.paragraph_format.keep_with_next = True
+            self._add_rich_runs(p, str(htxt), size_pt=font_size, base_bold=True)
 
-        # Data rows
+        last_idx = len(rows) - 1
         for r_idx, rdata in enumerate(rows):
             row_obj = tbl.rows[1 + r_idx]
             set_row_flags(row_obj, is_header=False)
             for j, val in enumerate(rdata):
                 c = row_obj.cells[j]
                 c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-                set_cell_margins(c, pad_tb, pad_tb, 70, 70)
+                set_cell_margins(c, pad_tb, pad_tb, 60, 60)
                 p = c.paragraphs[0]
                 if col_alignments and j < len(col_alignments):
                     p.alignment = col_alignments[j]
                 else:
                     p.alignment = WD_ALIGN_PARAGRAPH.LEFT if j == 0 else WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.first_line_indent = Cm(0)
-                p.paragraph_format.line_spacing = 1.12
+                p.paragraph_format.line_spacing = 1.10
                 p.paragraph_format.space_before = Pt(0)
                 p.paragraph_format.space_after = Pt(0)
+                if keep_together_rows and r_idx < last_idx:
+                    p.paragraph_format.keep_with_next = True
                 self._add_rich_runs(p, str(val), size_pt=font_size)
 
         sp = self.doc.add_paragraph()
         sp.paragraph_format.first_line_indent = Cm(0)
         sp.paragraph_format.space_before = Pt(0)
-        sp.paragraph_format.space_after = Pt(3)
+        sp.paragraph_format.space_after = Pt(2)
         return num_str
 
     def figure(
         self,
         img_path: Path,
         caption: str,
-        width_cm: float = 15.0,
-        max_height_cm: float = 10.5,
+        width_cm: float = 15.3,
+        max_height_cm: float = 9.2,
     ) -> str:
+        """Embed full-width readable figure (A-C4: avoid shrinking wide plots to 10 cm!)."""
         self._track_citations(caption)
         self.fig_count += 1
         p_img = self.doc.add_paragraph()
         p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_img.paragraph_format.first_line_indent = Cm(0)
-        p_img.paragraph_format.space_before = Pt(4)
-        p_img.paragraph_format.space_after = Pt(2)
+        p_img.paragraph_format.space_before = Pt(3)
+        p_img.paragraph_format.space_after = Pt(1.5)
         p_img.paragraph_format.keep_with_next = True
 
         if img_path.exists():
@@ -901,19 +932,14 @@ class IMRaDReportDoc:
         else:
             _set_run_font(
                 p_img.add_run(f"[Hình chưa sinh: {img_path.name}]"),
-                size_pt=11.0,
+                size_pt=10.5,
                 italic=True,
             )
 
         p_cap = self.doc.add_paragraph(style="Caption")
         p_cap.paragraph_format.space_before = Pt(1)
-        p_cap.paragraph_format.space_after = Pt(5)
-        _set_run_font(
-            p_cap.add_run(f"Hình {self.fig_count}. {caption}"),
-            size_pt=12.0,
-            bold=True,
-            italic=True,
-        )
+        p_cap.paragraph_format.space_after = Pt(4)
+        self._add_rich_runs(p_cap, f"Hình {self.fig_count}. {caption}", size_pt=11.0, base_bold=True, base_italic=True)
         return str(self.fig_count)
 
     def add_references(self, refs: list[str]) -> None:
@@ -922,25 +948,38 @@ class IMRaDReportDoc:
             p = self.doc.add_paragraph(style="Normal")
             pf = p.paragraph_format
             pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            pf.left_indent = Cm(0.85)
-            pf.first_line_indent = Cm(-0.85)
-            pf.line_spacing = 1.25
+            pf.left_indent = Cm(0.80)
+            pf.first_line_indent = Cm(-0.80)
+            pf.line_spacing = 1.10
             pf.space_before = Pt(0)
-            pf.space_after = Pt(2.5)
-            _set_run_font(p.add_run(ref), size_pt=11.0)
+            pf.space_after = Pt(1.0)
+            _set_run_font(p.add_run(ref), size_pt=9.5)
 
-    def verify_clean_text(self) -> list[str]:
-        """Scan document for leaked raw Markdown tokens (** or ` or ![)."""
+    def verify_clean_text(self, allow_smoke: bool = False) -> list[str]:
+        """Strict QA scan for leaked Markdown, raw markup, None/NaN, or DRY-RUN strings."""
+        bad_tokens = ["**", "`", "![", "```", "_{", "^{", "None", "NaN", "nan%"]
+        if not allow_smoke:
+            bad_tokens.extend(["DRY-RUN", "SMOKE FIXTURE", "SMOKE PREVIEW"])
         leaks: list[str] = []
         for p in self.doc.paragraphs:
             t = p.text
-            if "**" in t or "![" in t or "```" in t:
-                leaks.append(t[:100])
+            for tok in bad_tokens:
+                if tok in t:
+                    leaks.append(f"[{tok}] {t[:100]}")
+                    break
         for tbl in self.doc.tables:
+            # Skip monospace algorithm/CLI code blocks where underscores are expected
+            if len(tbl.rows) == 1 and len(tbl.columns) == 1:
+                c0 = tbl.rows[0].cells[0]
+                if c0.paragraphs and c0.paragraphs[0].runs and c0.paragraphs[0].runs[0].font.name == FONT_CODE:
+                    continue
             for row in tbl.rows:
                 for c in row.cells:
-                    if "**" in c.text or "![" in c.text:
-                        leaks.append(c.text[:100])
+                    t = c.text
+                    for tok in bad_tokens:
+                        if tok in t:
+                            leaks.append(f"[TBL:{tok}] {t[:100]}")
+                            break
         return leaks
 
     def save(self, out_path: Path) -> Path:
@@ -954,7 +993,6 @@ class IMRaDReportDoc:
             out_path, "w", compression=zipfile.ZIP_DEFLATED
         ) as zout:
             for item in zin.infolist():
-                # Drop directory entries for cloud/Word compatibility
                 if item.filename.endswith("/"):
                     continue
                 data = zin.read(item.filename)
@@ -1024,33 +1062,29 @@ try {{
 
     time.sleep(0.3)
 
-    # Parse PDF pages to separate Cover (p1), Main IMRaD Paper, and Appendix
     cover_pages = 1
     total_pdf_pages = word_pages or 0
     appendix_start_pdf_page = None
-    page_texts: list[str] = []
 
     try:
-        import pypdf
+        import pymupdf
 
-        reader = pypdf.PdfReader(str(pdf_path))
-        total_pdf_pages = len(reader.pages)
-        for idx, page in enumerate(reader.pages, 1):
-            txt = page.extract_text() or ""
-            page_texts.append(txt)
-            if appendix_start_pdf_page is None and appendix_marker in txt:
-                appendix_start_pdf_page = idx
+        with pymupdf.open(str(pdf_path)) as pdf_doc:
+            total_pdf_pages = len(pdf_doc)
+            for idx, page in enumerate(pdf_doc, 1):
+                txt = page.get_text("text") or ""
+                if appendix_start_pdf_page is None and appendix_marker in txt:
+                    appendix_start_pdf_page = idx
     except Exception:
         try:
-            import pymupdf
+            import pypdf
 
-            with pymupdf.open(str(pdf_path)) as pdf_doc:
-                total_pdf_pages = len(pdf_doc)
-                for idx, page in enumerate(pdf_doc, 1):
-                    txt = page.get_text("text") or ""
-                    page_texts.append(txt)
-                    if appendix_start_pdf_page is None and appendix_marker in txt:
-                        appendix_start_pdf_page = idx
+            reader = pypdf.PdfReader(str(pdf_path))
+            total_pdf_pages = len(reader.pages)
+            for idx, page in enumerate(reader.pages, 1):
+                txt = page.extract_text() or ""
+                if appendix_start_pdf_page is None and appendix_marker in txt:
+                    appendix_start_pdf_page = idx
         except Exception:
             pass
 

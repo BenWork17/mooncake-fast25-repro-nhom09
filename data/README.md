@@ -22,8 +22,8 @@ Mỗi dòng là một yêu cầu suy luận LLM đã ẩn danh nội dung văn b
 
 | Trace | Dung lượng | Số yêu cầu | Thời lượng (s) | RPS TB | Input (p50 / mean / p95 / max) | Output (p50 / mean / p95) | Block refs / Unique | Tỉ lệ hit tiền tố tối đa (∞-cache) | SHA256 (16 ký tự đầu) |
 |---|---:|---:|---:|---:|---|---|---|---:|---|
-| `conversation_trace.jsonl` | 3,029,533 B (2.89 MB) | 12,031 | 3,537.0 | 3.40 | 6,909 / 12,035.1 / 39,550 / 126,195 | 350 / 342.6 / 698 | 288,500 / 182,790 | 36.64% | `b8cbb061a85206d7` |
-| `toolagent_trace.jsonl` | 4,415,857 B (4.21 MB) | 23,608 | 3,537.0 | 6.67 | 6,346 / 8,596.2 / 26,110 / 126,195 | 30 / 182.1 / 600 | 409,616 / 183,300 | 55.25% | `48a2db1a13d3bc05` |
-| `synthetic_trace.jsonl` | 1,136,313 B (1.08 MB) | 3,993 | 1,022.0 | 3.91 | 11,587 / 15,325.5 / 48,904 / 191,378 | 69 / 149.1 / 519 | 121,877 / 43,924 | 63.96% | `bd070915a98fc0ed` |
+| `conversation_trace.jsonl` | 3,029,533 B (2.89 MiB) | 12,031 | 3,537.0 | 3.40 | 6,909 / 12,035.1 / 39,550 / 126,195 | 350 / 342.6 / 698 | 288,500 / 182,790 | 36.64% | `b8cbb061a85206d7` |
+| `toolagent_trace.jsonl` | 4,415,857 B (4.21 MiB) | 23,608 | 3,537.0 | 6.67 | 6,346 / 8,596.2 / 26,110 / 126,195 | 30 / 182.1 / 600 | 409,616 / 183,300 | 55.25% | `48a2db1a13d3bc05` |
+| `synthetic_trace.jsonl` | 1,136,313 B (1.08 MiB) | 3,993 | 1,022.0 | 3.91 | 11,587 / 15,325.5 / 48,904 / 191,378 | 69 / 149.1 / 519 | 121,877 / 43,924 | 63.96% | `bd070915a98fc0ed` |
 
-Tổng dung lượng cả 3 trace là **8.58 MB**, được kiểm tra tính toàn vẹn đầy đủ và ghi chi tiết tại `data/traces/MANIFEST.json`.
+Tổng dung lượng cả 3 trace là **8.18 MiB (8.58 MB)** (`8,581,703` byte), được kiểm tra tính toàn vẹn đầy đủ và ghi chi tiết tại `data/traces/MANIFEST.json`.

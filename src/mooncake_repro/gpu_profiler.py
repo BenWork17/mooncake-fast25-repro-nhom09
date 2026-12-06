@@ -1,14 +1,18 @@
 """Real GPU LLM Profiler for Mooncake (USENIX FAST '25) Reproduction.
 
 Measures real PyTorch/Transformers GPU timings (via torch.cuda.Event +
-torch.cuda.synchronize) for:
+torch.cuda.synchronize) across 3 automatic VRAM tiers (4 GB GTX 1650 -> 16 GB T4 ->
+24 GB L4 -> 40/80 GB A100/H100):
   - E1: Prefill/Decode asymmetry & prefix-cache prefill surface (Fig. 2)
-  - E2: Pinned vs. Pageable CPU-DRAM KVCache transfer & Layer-wise overlap (Fig. 7)
+  - E2: Pinned vs. Pageable CPU-DRAM KVCache transfer & interleaved Layer-wise
+        overlap using a dedicated CUDA copy stream (Fig. 7, Amdahl-bounded <= L)
   - E3: Physical Coupled vs. Disaggregated TBT decode interference (Fig. 13 mechanism)
-  - E3b: 100-request real trace calibration replay (conversation_trace.jsonl) with a
-         real Pinned CPU-DRAM KVCache pool & DynamicCache, computing calibration MAPE & R^2.
+  - E3b: Unbiased chronological 100-request real trace calibration replay
+         (conversation_trace.jsonl) with a real Pinned CPU-DRAM KVCache pool &
+         DynamicCache, separating H2D transfer vs. cache assembly and computing
+         calibration MAPE, P95/max error, and R^2.
 
-Supports `--dry-run` for fast deterministic CPU verification (<2s) producing the
+Supports `--dry-run` for fast deterministic CPU verification (<2s) outputting the
 exact same `results/gpu_profile.json` schema.
 
 CLI:
@@ -26,7 +30,7 @@ import math
 import os
 import platform
 import time
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -53,14 +57,17 @@ def _ensure_torch() -> Any:
 BLOCK_SIZE_TOKENS = 512
 MODEL_7B = "Qwen/Qwen2.5-7B-Instruct"
 MODEL_3B = "Qwen/Qwen2.5-3B-Instruct"
+MODEL_05B = "Qwen/Qwen2.5-0.5B-Instruct"
+MODEL_11B = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 
-# Exact published architecture specs (used for dry-run & verification against config.json)
+# Exact published architecture specs (used for dry-run & verification against HF config.json)
 KNOWN_MODEL_SPECS: Dict[str, Dict[str, int]] = {
     MODEL_7B: {
         "num_hidden_layers": 28,
         "num_attention_heads": 28,
         "num_key_value_heads": 4,
         "hidden_size": 3584,
+        "intermediate_size": 18944,
         "head_dim": 128,
         "vocab_size": 152064,
     },
@@ -69,14 +76,38 @@ KNOWN_MODEL_SPECS: Dict[str, Dict[str, int]] = {
         "num_attention_heads": 16,
         "num_key_value_heads": 2,
         "hidden_size": 2048,
+        "intermediate_size": 11008,
         "head_dim": 128,
         "vocab_size": 151936,
+    },
+    MODEL_05B: {
+        "num_hidden_layers": 24,
+        "num_attention_heads": 14,
+        "num_key_value_heads": 2,
+        "hidden_size": 896,
+        "intermediate_size": 4864,
+        "head_dim": 64,
+        "vocab_size": 151936,
+    },
+    MODEL_11B: {
+        "num_hidden_layers": 22,
+        "num_attention_heads": 32,
+        "num_key_value_heads": 4,
+        "hidden_size": 2048,
+        "intermediate_size": 5632,
+        "head_dim": 64,
+        "vocab_size": 32000,
     },
 }
 
 
+def compute_swiglu_flops_b(hidden_size: int, intermediate_size: int, g_qa: float) -> float:
+    """Exact linear FLOP coefficient b for SwiGLU GQA Transformer: 4 + 4/g_qa + 6*(d_ff/d)."""
+    return round(4.0 + (4.0 / max(g_qa, 1.0)) + 6.0 * (intermediate_size / max(hidden_size, 1)), 4)
+
+
 # ---------------------------------------------------------------------------
-# Generic helpers: atomic I/O, stats, regression fitting, trace slicing
+# Generic helpers: atomic I/O, stats, regression fitting, unbiased trace slicing
 # ---------------------------------------------------------------------------
 def save_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
     """Write JSON atomically via temp file + os.replace."""
@@ -104,15 +135,18 @@ def summarize_samples(vals: Sequence[float]) -> Dict[str, float]:
         return {
             "mean_ms": 0.0,
             "std_ms": 0.0,
+            "iqr_ms": 0.0,
             "p50_ms": 0.0,
             "p90_ms": 0.0,
             "p95_ms": 0.0,
             "p99_ms": 0.0,
             "max_ms": 0.0,
         }
+    q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
     return {
         "mean_ms": round(float(arr.mean()), 4),
         "std_ms": round(float(arr.std(ddof=0)), 4),
+        "iqr_ms": round(q75 - q25, 4),
         "p50_ms": round(float(np.percentile(arr, 50)), 4),
         "p90_ms": round(float(np.percentile(arr, 90)), 4),
         "p95_ms": round(float(np.percentile(arr, 95)), 4),
@@ -157,7 +191,6 @@ def fit_prefill_model(records: Sequence[Dict[str, Any]]) -> Dict[str, float]:
     p = np.array([r["cached_len"] for r in valid], dtype=np.float64)
     y = np.array([r["mean_ms"] for r in valid], dtype=np.float64)
 
-    # Scale quadratic/linear features for numerical conditioning before NNLS
     s_q = 1e6
     s_l = 1e3
     X = np.column_stack([(n**2 - p**2) / s_q, (n - p) / s_l, np.ones_like(n)])
@@ -251,27 +284,24 @@ def select_calibration_trace_slice(
     trace_path: Path,
     n_requests: int = 100,
     max_replay_len: int = 8192,
+    start_idx: int = 0,
 ) -> List[Dict[str, Any]]:
-    """Select a deterministic 100-request session-preserving slice from conversation_trace.jsonl.
+    """Select an UNBIASED chronological slice of `n_requests` from conversation_trace.jsonl.
 
-    Combines multi-turn prefix-sharing conversations with cold single-turn requests in
-    original chronological order, capping lengths cleanly to `max_replay_len` while
-    preserving leading prefix `hash_ids`.
+    Preserves exact original arrival order from `start_idx` with zero cherry-picking,
+    capping lengths cleanly to `max_replay_len` while retaining leading prefix `hash_ids`.
     """
     max_blocks = max(2, max_replay_len // BLOCK_SIZE_TOKENS)
     if not trace_path.exists():
-        # Deterministic fallback if trace file is absent during isolated tests
         rng = np.random.default_rng(42)
         out = []
-        roots = [[1000 + s * 100 + b for b in range(8)] for s in range(10)]
+        shared_root = 0
         for i in range(n_requests):
             n_blk = int(rng.integers(2, max_blocks + 1))
-            if i % 5 != 0:
-                s = i % len(roots)
-                shared = min(n_blk - 1, int(rng.integers(1, len(roots[s]) + 1)))
-                hids = list(roots[s][:shared]) + [50000 + i * 32 + b for b in range(shared, n_blk)]
-            else:
+            if i % 4 == 0:
                 hids = [90000 + i * 32 + b for b in range(n_blk)]
+            else:
+                hids = [shared_root] + [50000 + i * 32 + b for b in range(1, n_blk)]
             out.append(
                 {
                     "orig_trace_idx": i,
@@ -282,64 +312,37 @@ def select_calibration_trace_slice(
             )
         return out
 
-    raw_reqs: List[Tuple[int, Dict[str, Any]]] = []
+    result: List[Dict[str, Any]] = []
     with trace_path.open("r", encoding="utf-8") as f:
-        for idx, line in enumerate(f):
+        req_idx = 0
+        for line in f:
             line = line.strip()
             if not line:
                 continue
-            raw_reqs.append((idx, json.loads(line)))
-
-    by_root: Dict[Tuple[int, ...], List[Tuple[int, Dict[str, Any]]]] = defaultdict(list)
-    for idx, r in raw_reqs:
-        hids = r["hash_ids"]
-        root = tuple(hids[:2]) if len(hids) >= 2 else tuple(hids)
-        by_root[root].append((idx, r))
-
-    multi = [(k, v) for k, v in by_root.items() if len(v) >= 2]
-    multi.sort(key=lambda kv: (-len(kv[1]), kv[1][0][0]))
-
-    picked: List[Tuple[int, Dict[str, Any]]] = []
-    target_multi = int(round(n_requests * 0.80))
-    for _, chain in multi:
-        for item in chain[:4]:
-            picked.append(item)
-            if len(picked) >= target_multi:
+            if req_idx < start_idx:
+                req_idx += 1
+                continue
+            if len(result) >= n_requests:
                 break
-        if len(picked) >= target_multi:
-            break
-
-    picked_ids = {idx for idx, _ in picked}
-    for idx, r in raw_reqs:
-        if len(picked) >= n_requests:
-            break
-        if idx not in picked_ids:
-            picked.append((idx, r))
-            picked_ids.add(idx)
-
-    picked.sort(key=lambda x: x[0])
-
-    result: List[Dict[str, Any]] = []
-    for orig_idx, r in picked[:n_requests]:
-        orig_hids = r["hash_ids"]
-        capped_hids = list(orig_hids[:max_blocks])
-        if not capped_hids:
-            capped_hids = [orig_idx]
-        # Keep token count consistent with capped block count and >= 512
-        total_len = min(int(r["input_length"]), len(capped_hids) * BLOCK_SIZE_TOKENS)
-        total_len = max(BLOCK_SIZE_TOKENS, total_len)
-        # Ensure total_len covers all prefix blocks cleanly
-        min_len_for_blocks = (len(capped_hids) - 1) * BLOCK_SIZE_TOKENS + 1
-        if total_len < min_len_for_blocks:
-            capped_hids = capped_hids[: max(1, math.ceil(total_len / BLOCK_SIZE_TOKENS))]
-        result.append(
-            {
-                "orig_trace_idx": int(orig_idx),
-                "timestamp": int(r["timestamp"]),
-                "total_len": int(total_len),
-                "hash_ids": [int(h) for h in capped_hids],
-            }
-        )
+            r = json.loads(line)
+            orig_hids = r["hash_ids"]
+            capped_hids = list(orig_hids[:max_blocks])
+            if not capped_hids:
+                capped_hids = [req_idx]
+            total_len = min(int(r["input_length"]), len(capped_hids) * BLOCK_SIZE_TOKENS)
+            total_len = max(BLOCK_SIZE_TOKENS, total_len)
+            min_len_for_blocks = (len(capped_hids) - 1) * BLOCK_SIZE_TOKENS + 1
+            if total_len < min_len_for_blocks:
+                capped_hids = capped_hids[: max(1, math.ceil(total_len / BLOCK_SIZE_TOKENS))]
+            result.append(
+                {
+                    "orig_trace_idx": int(req_idx),
+                    "timestamp": int(r["timestamp"]),
+                    "total_len": int(total_len),
+                    "hash_ids": [int(h) for h in capped_hids],
+                }
+            )
+            req_idx += 1
     return result
 
 
@@ -375,7 +378,6 @@ def _extract_kv_pairs(cache: Any) -> List[Tuple["torch.Tensor", "torch.Tensor"]]
     """
     if cache is None:
         return []
-    # Transformers 5.x native DynamicCache API
     if hasattr(cache, "layers") and len(cache.layers) > 0:
         pairs = []
         for layer in cache.layers:
@@ -385,10 +387,8 @@ def _extract_kv_pairs(cache: Any) -> List[Tuple["torch.Tensor", "torch.Tensor"]]
                 pairs.append((k, v))
         if pairs:
             return pairs
-    # Transformers 4.x DynamicCache fallback
     if hasattr(cache, "key_cache") and hasattr(cache, "value_cache") and len(cache.key_cache) > 0:
         return [(k, v) for k, v in zip(cache.key_cache, cache.value_cache)]
-    # Generic tuple/iterable fallback
     return [(pair[0], pair[1]) for pair in cache]
 
 
@@ -402,10 +402,11 @@ def _build_dynamic_cache(kv_pairs: Sequence[Tuple["torch.Tensor", "torch.Tensor"
     return dc
 
 
-def _get_forward_extra_kwargs(model: Any) -> Tuple[Dict[str, Any], bool]:
-    """Check optional forward kwargs (logits_to_keep, cache_position) across transformers versions."""
+def _get_forward_extra_kwargs(model: Any) -> Tuple[Dict[str, Any], bool, str]:
+    """Check optional forward kwargs (logits_to_keep, cache_position, cache vs past_key_values)."""
     extra: Dict[str, Any] = {}
     has_cache_pos = True
+    cache_kwarg = "past_key_values"
     try:
         sig = inspect.signature(model.forward)
         params = sig.parameters
@@ -414,42 +415,60 @@ def _get_forward_extra_kwargs(model: Any) -> Tuple[Dict[str, Any], bool]:
         elif "num_logits_to_keep" in params:
             extra["num_logits_to_keep"] = 1
         has_cache_pos = "cache_position" in params
+        if "cache" in params and "past_key_values" not in params:
+            cache_kwarg = "cache"
     except Exception:
         pass
-    return extra, has_cache_pos
+    return extra, has_cache_pos, cache_kwarg
 
 
 def _fwd_kwargs(
     extra_kw: Dict[str, Any],
     has_cache_pos: bool,
     cache_pos: Optional["torch.Tensor"] = None,
+    cache_kwarg: str = "past_key_values",
+    cache_obj: Any = None,
 ) -> Dict[str, Any]:
     kw = dict(extra_kw)
     if has_cache_pos and cache_pos is not None:
         kw["cache_position"] = cache_pos
+    if cache_obj is not None:
+        kw[cache_kwarg] = cache_obj
     return kw
 
 
-def _time_cuda_op(fn, warmup: int = 2, repeats: int = 4) -> List[float]:
+def _resolve_torch_dtype(dtype_str: str) -> Any:
+    assert torch is not None
+    s = str(dtype_str).replace("torch.", "").lower()
+    if s == "bfloat16":
+        return torch.bfloat16
+    if s == "float32":
+        return torch.float32
+    return torch.float16
+
+
+def _time_cuda_op(fn, warmup: int = 2, repeats: int = 6) -> List[float]:
     """Time a CUDA callable using torch.cuda.Event + torch.cuda.synchronize."""
     assert torch is not None
     for _ in range(warmup):
-        fn()
+        res = fn()
+        del res
     torch.cuda.synchronize()
     times: List[float] = []
     for _ in range(repeats):
         start = torch.cuda.Event(enable_timing=True)
         end = torch.cuda.Event(enable_timing=True)
         start.record()
-        fn()
+        res = fn()
         end.record()
         torch.cuda.synchronize()
         times.append(float(start.elapsed_time(end)))
+        del res
     return times
 
 
 # ---------------------------------------------------------------------------
-# GPU Model Loading & E1 / E2 / E3 / E3b Real Benchmarks
+# GPU Metadata, Architecture Extraction & Model Loading
 # ---------------------------------------------------------------------------
 def _pkg_version(name: str) -> str:
     try:
@@ -458,9 +477,67 @@ def _pkg_version(name: str) -> str:
         return "not-installed"
 
 
+def _native_bf16_supported(torch_mod: Any, cc_major: int) -> bool:
+    """Gate native hardware BF16 on Ampere+ (CC >= 8.0) and disable slow Turing emulation."""
+    if cc_major < 8:
+        return False
+    try:
+        return bool(torch_mod.cuda.is_bf16_supported(including_emulation=False))
+    except TypeError:
+        return bool(torch_mod.cuda.is_bf16_supported())
+
+
+def _select_compute_dtype(torch_mod: Any, props: Any, bf16_ok: bool) -> Tuple[str, str, Optional[float], Optional[float]]:
+    """Choose the fastest native hardware compute dtype.
+
+    - Ampere+ (SM >= 8.0) with native BF16 Tensor Cores (A100/L4/H100): bfloat16.
+    - Pre-Ampere (SM < 8.0): empirically probe a 2048x2048 GEMM in FP16 vs FP32.
+      * Turing WITH Tensor Cores (Tesla T4, RTX 20xx): FP16 wins -> float16.
+      * Turing WITHOUT Tensor Cores (GTX 1650/1660 TU117/TU116): CUDA 12.6 cuBLAS
+        dispatches FP16 to a slow non-TC fallback (~0.19 TFLOPS) while native FP32
+        SIMT cores achieve ~0.89+ TFLOPS (4.7x faster) -> float32.
+    """
+    if bf16_ok:
+        return "bfloat16", f"native_sm{props.major}{props.minor}_bf16_tensor_cores", None, None
+
+    def _probe_gemm_tflops(dt: Any) -> float:
+        n = 2048
+        a = torch_mod.randn((n, n), device="cuda", dtype=dt)
+        b = torch_mod.randn((n, n), device="cuda", dtype=dt)
+        for _ in range(2):
+            _ = a @ b
+        torch_mod.cuda.synchronize()
+        s_evt = torch_mod.cuda.Event(enable_timing=True)
+        e_evt = torch_mod.cuda.Event(enable_timing=True)
+        s_evt.record()
+        for _ in range(6):
+            _ = a @ b
+        e_evt.record()
+        torch_mod.cuda.synchronize()
+        ms = float(s_evt.elapsed_time(e_evt)) / 6.0
+        del a, b
+        torch_mod.cuda.empty_cache()
+        return round((2.0 * (n**3)) / max(ms * 1e9, 1e-9), 3)
+
+    fp16_tf = _probe_gemm_tflops(torch_mod.float16)
+    fp32_tf = _probe_gemm_tflops(torch_mod.float32)
+    if fp32_tf > fp16_tf * 1.5:
+        reason = (
+            f"non_tensor_core_sm{props.major}{props.minor}_fp32_simt_faster "
+            f"(fp32={fp32_tf:.2f} vs fp16={fp16_tf:.2f} TFLOPS)"
+        )
+        return "float32", reason, fp16_tf, fp32_tf
+    reason = f"tensor_core_sm{props.major}{props.minor}_fp16 (fp16={fp16_tf:.2f} vs fp32={fp32_tf:.2f} TFLOPS)"
+    return "float16", reason, fp16_tf, fp32_tf
+
+
 def _detect_gpu_metadata(dry_run: bool, seed: int) -> Dict[str, Any]:
     tf_ver = _pkg_version("transformers")
     cpu_ram_gb = get_system_ram_gb()
+    cache_note = (
+        "HF DynamicCache performs O(B*L) torch.cat per decode step "
+        "(upper bound on context-dependent decode slope vs. PagedAttention O(1) block append)."
+    )
 
     if dry_run:
         return {
@@ -468,12 +545,19 @@ def _detect_gpu_metadata(dry_run: bool, seed: int) -> Dict[str, Any]:
             "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "gpu_name": "DRY-RUN Synthetic NVIDIA A100-SXM4-40GB",
             "gpu_vram_gb": 40.0,
+            "compute_capability": "8.0",
             "cpu_ram_gb": cpu_ram_gb,
             "cuda_version": "12.4-dryrun",
             "torch_version": _pkg_version("torch"),
             "transformers_version": tf_ver,
             "bf16_supported": True,
+            "compute_dtype": "bfloat16",
+            "dtype_selection_reason": "native_sm80_bf16_tensor_cores",
+            "gemm_probe_fp16_tflops": None,
+            "gemm_probe_fp32_tflops": None,
             "sdpa_enabled": True,
+            "cache_type": "DynamicCache",
+            "cache_reallocation_note": cache_note,
             "platform": f"{platform.system()} {platform.machine()}",
             "seed": seed,
         }
@@ -486,43 +570,63 @@ def _detect_gpu_metadata(dry_run: bool, seed: int) -> Dict[str, Any]:
             "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "gpu_name": "CPU",
             "gpu_vram_gb": 0.0,
+            "compute_capability": "0.0",
             "cpu_ram_gb": cpu_ram_gb,
             "cuda_version": str(getattr(_t.version, "cuda", None)),
             "torch_version": torch_ver,
             "transformers_version": tf_ver,
             "bf16_supported": False,
+            "compute_dtype": "float32",
+            "dtype_selection_reason": "cpu_fallback",
+            "gemm_probe_fp16_tflops": None,
+            "gemm_probe_fp32_tflops": None,
             "sdpa_enabled": True,
+            "cache_type": "DynamicCache",
+            "cache_reallocation_note": cache_note,
             "platform": f"{platform.system()} {platform.machine()}",
             "seed": seed,
         }
 
     props = _t.cuda.get_device_properties(0)
     vram_gb = round(props.total_memory / (1024**3), 2)
-    bf16_ok = bool(_t.cuda.is_bf16_supported())
+    bf16_ok = _native_bf16_supported(_t, props.major)
+    compute_dtype, dtype_reason, fp16_tf, fp32_tf = _select_compute_dtype(_t, props, bf16_ok)
     return {
         "dry_run": False,
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "gpu_name": props.name,
         "gpu_vram_gb": vram_gb,
+        "compute_capability": f"{props.major}.{props.minor}",
         "cpu_ram_gb": cpu_ram_gb,
         "cuda_version": str(_t.version.cuda),
         "torch_version": torch_ver,
         "transformers_version": tf_ver,
         "bf16_supported": bf16_ok,
+        "compute_dtype": compute_dtype,
+        "dtype_selection_reason": dtype_reason,
+        "gemm_probe_fp16_tflops": fp16_tf,
+        "gemm_probe_fp32_tflops": fp32_tf,
         "sdpa_enabled": True,
+        "cache_type": "DynamicCache",
+        "cache_reallocation_note": cache_note,
         "platform": f"{platform.system()} {platform.machine()}",
         "seed": seed,
     }
 
 
-def _select_models(models_arg: str, vram_gb: float) -> Tuple[str, List[str]]:
-    """Return (primary_model, ordered_model_list) based on VRAM tier."""
+def _select_models(models_arg: str, vram_gb: float, compute_dtype: str = "float16") -> Tuple[str, List[str]]:
+    """Return (primary_model, ordered_model_list) across 3 automatic VRAM tiers."""
     if models_arg != "auto":
         chosen = [m.strip() for m in models_arg.split(",") if m.strip()]
         return chosen[0], chosen
     if vram_gb >= 18.0:
         return MODEL_7B, [MODEL_7B, MODEL_3B]
-    return MODEL_3B, [MODEL_3B]
+    if vram_gb >= 8.0:
+        return MODEL_3B, [MODEL_3B]
+    if compute_dtype == "float32" and vram_gb < 6.0:
+        # TinyLlama-1.1B weights alone require 4.4 GB in FP32 (> 4 GB GTX 1650 VRAM)
+        return MODEL_05B, [MODEL_05B]
+    return MODEL_05B, [MODEL_05B, MODEL_11B]
 
 
 def _model_cfg_from_hf_config(model_id: str, cfg: Any, dtype: Any, load_seconds: float = 0.0) -> Dict[str, Any]:
@@ -530,41 +634,71 @@ def _model_cfg_from_hf_config(model_id: str, cfg: Any, dtype: Any, load_seconds:
     n_heads = int(cfg.num_attention_heads)
     n_kv = int(getattr(cfg, "num_key_value_heads", n_heads))
     hidden = int(cfg.hidden_size)
+    intermediate = int(getattr(cfg, "intermediate_size", hidden * 4))
     head_dim = int(getattr(cfg, "head_dim", hidden // n_heads))
-    elem_bytes = 2
+    g_qa = round(n_heads / max(n_kv, 1), 4)
+    dtype_name = str(dtype).replace("torch.", "")
+    elem_bytes = 4 if dtype_name == "float32" else 2
     bpt = kv_bytes_per_token(n_layers, n_kv, head_dim, elem_bytes)
+    flops_b = compute_swiglu_flops_b(hidden, intermediate, g_qa)
     return {
         "model_id": model_id,
-        "dtype": str(dtype).replace("torch.", ""),
+        "dtype": dtype_name,
+        "elem_bytes": elem_bytes,
         "num_hidden_layers": n_layers,
+        "num_layers": n_layers,
         "num_attention_heads": n_heads,
         "num_key_value_heads": n_kv,
         "hidden_size": hidden,
+        "intermediate_size": intermediate,
         "head_dim": head_dim,
+        "g_qa": g_qa,
         "vocab_size": int(getattr(cfg, "vocab_size", 151936)),
         "kv_bytes_per_token": bpt,
         "block_size_tokens": BLOCK_SIZE_TOKENS,
         "bytes_per_512_block": bpt * BLOCK_SIZE_TOKENS,
+        "flops_a": 4.0,
+        "flops_b": flops_b,
         "load_seconds": round(load_seconds, 2),
     }
 
 
-def _load_model_config_only(model_id: str, bf16_supported: bool) -> Dict[str, Any]:
+def _build_model_architecture_dict(mcfg: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "model_id": mcfg["model_id"],
+        "num_layers": int(mcfg["num_hidden_layers"]),
+        "hidden_size": int(mcfg["hidden_size"]),
+        "intermediate_size": int(mcfg["intermediate_size"]),
+        "num_attention_heads": int(mcfg["num_attention_heads"]),
+        "num_key_value_heads": int(mcfg["num_key_value_heads"]),
+        "head_dim": int(mcfg["head_dim"]),
+        "g_qa": float(mcfg["g_qa"]),
+        "dtype": mcfg["dtype"],
+        "elem_bytes": int(mcfg.get("elem_bytes", 4 if mcfg["dtype"] == "float32" else 2)),
+        "kv_bytes_per_token": int(mcfg["kv_bytes_per_token"]),
+        "block_size_tokens": int(mcfg["block_size_tokens"]),
+        "bytes_per_512_block": int(mcfg["bytes_per_512_block"]),
+        "flops_a": float(mcfg["flops_a"]),
+        "flops_b": float(mcfg["flops_b"]),
+    }
+
+
+def _load_model_config_only(model_id: str, compute_dtype: str) -> Dict[str, Any]:
     """Fetch tiny config.json (0 VRAM) so E2a transfer runs on a 100% empty GPU."""
     from transformers import AutoConfig
 
     assert torch is not None
-    dtype = torch.bfloat16 if bf16_supported else torch.float16
+    dtype = _resolve_torch_dtype(compute_dtype)
     cfg = AutoConfig.from_pretrained(model_id)
     return _model_cfg_from_hf_config(model_id, cfg, dtype, load_seconds=0.0)
 
 
-def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, Any]]:
+def _load_hf_model(model_id: str, compute_dtype: str) -> Tuple[Any, Dict[str, Any]]:
     import transformers
     from transformers import AutoModelForCausalLM
 
     assert torch is not None
-    dtype = torch.bfloat16 if bf16_supported else torch.float16
+    dtype = _resolve_torch_dtype(compute_dtype)
     print(f"[GPU Profiler] Loading {model_id} ({dtype}, attn=sdpa)...", flush=True)
     t0 = time.perf_counter()
 
@@ -577,7 +711,6 @@ def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, 
     except Exception:
         tf_major = 4
 
-    # Transformers 5.x prefers `dtype=`; 4.x uses `torch_dtype=` (from_pretrained uses **kwargs)
     if tf_major >= 5:
         try:
             model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, **base_kwargs)
@@ -597,36 +730,58 @@ def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, 
     model_cfg = _model_cfg_from_hf_config(model_id, model.config, dtype, load_seconds=dt)
     bpt = model_cfg["kv_bytes_per_token"]
     print(
-        f"  Loaded in {dt:.1f}s | L={model_cfg['num_hidden_layers']}, H_kv={model_cfg['num_key_value_heads']}, "
-        f"d_head={model_cfg['head_dim']} | KV={bpt/1024:.1f} KiB/tok ({bpt*BLOCK_SIZE_TOKENS/(1024**2):.1f} MiB/512-blk) "
+        f"  Loaded in {dt:.1f}s | L={model_cfg['num_hidden_layers']}, d={model_cfg['hidden_size']}, "
+        f"d_ff={model_cfg['intermediate_size']}, H_kv={model_cfg['num_key_value_heads']}, "
+        f"g_qa={model_cfg['g_qa']}, b={model_cfg['flops_b']} | "
+        f"KV={bpt/1024:.1f} KiB/tok ({bpt*BLOCK_SIZE_TOKENS/(1024**2):.1f} MiB/512-blk) "
         f"| VRAM: {_vram_usage_str()}",
         flush=True,
     )
     return model, model_cfg
 
 
+# ---------------------------------------------------------------------------
+# E1 / E2a / E2b / E3 / E3b Real GPU Benchmarks
+# ---------------------------------------------------------------------------
 def _run_e1_gpu(
     model: Any,
     model_cfg: Dict[str, Any],
     vram_gb: float,
-    repeats: int = 4,
+    repeats: int = 6,
     seed: int = 42,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, float]]:
     assert torch is not None
     device = "cuda"
     vocab = min(32000, model_cfg["vocab_size"])
-    extra_kw, has_cache_pos = _get_forward_extra_kwargs(model)
+    extra_kw, has_cache_pos, cache_kwarg = _get_forward_extra_kwargs(model)
+    n_warmup = 2
+    n_rep = max(6, repeats)
 
-    prefill_lengths = [512, 1024, 2048, 4096, 8192, 16384]
     if vram_gb >= 60.0:
-        prefill_lengths.append(32768)
+        prefill_lengths = [512, 1024, 2048, 4096, 8192, 16384, 32768]
+    elif vram_gb >= 8.0:
+        prefill_lengths = [512, 1024, 2048, 4096, 8192, 16384]
+    else:
+        prefill_lengths = [512, 1024, 2048, 4096, 8192]
     hit_ratios = [0.0, 0.25, 0.50, 0.75, 0.90]
 
-    print(f"[E1] Prefill surface: L={prefill_lengths}, hit_ratios={hit_ratios}", flush=True)
+    print(
+        f"[E1] Prefill surface ({model_cfg['model_id']}): L={prefill_lengths}, "
+        f"hit_ratios={hit_ratios}, warmup={n_warmup}, repeats={n_rep}",
+        flush=True,
+    )
     e1_prefill: List[Dict[str, Any]] = []
     oom_max_len = None
 
     with torch.inference_mode():
+        # Stabilize GPU boost clocks & CUDA allocator before timed E1 sweep
+        w_ids = torch.randint(100, vocab, (1, min(2048, max(prefill_lengths))), device=device, dtype=torch.long)
+        w_attn = torch.ones_like(w_ids)
+        for _ in range(2):
+            _ = model(input_ids=w_ids, attention_mask=w_attn, use_cache=True, **extra_kw)
+        del w_ids, w_attn
+        _cuda_cleanup()
+
         for L in prefill_lengths:
             if oom_max_len is not None and L >= oom_max_len:
                 for r in hit_ratios:
@@ -639,6 +794,7 @@ def _run_e1_gpu(
                             "hit_ratio": r,
                             "mean_ms": 0.0,
                             "std_ms": 0.0,
+                            "iqr_ms": 0.0,
                             "p50_ms": 0.0,
                             "p90_ms": 0.0,
                             "p95_ms": 0.0,
@@ -661,10 +817,9 @@ def _run_e1_gpu(
                         attn = torch.ones((1, L), device=device, dtype=torch.long)
 
                         def _cold_step():
-                            out = model(input_ids=full_ids, attention_mask=attn, use_cache=True, **extra_kw)
-                            del out
+                            return model(input_ids=full_ids, attention_mask=attn, use_cache=True, **extra_kw)
 
-                        samples = _time_cuda_op(_cold_step, warmup=1, repeats=repeats)
+                        samples = _time_cuda_op(_cold_step, warmup=n_warmup, repeats=n_rep)
                     else:
                         prefix_ids = full_ids[:, :p]
                         suffix_ids = full_ids[:, p:]
@@ -681,24 +836,23 @@ def _run_e1_gpu(
                         attn_full = torch.ones((1, L), device=device, dtype=torch.long)
                         pos_ids = torch.arange(p, L, device=device, dtype=torch.long).unsqueeze(0)
                         cache_pos = torch.arange(p, L, device=device, dtype=torch.long)
-
-                        # Warmup
                         step_kw = _fwd_kwargs(extra_kw, has_cache_pos, cache_pos)
-                        for _ in range(1):
+
+                        for _ in range(n_warmup):
                             dc = _build_dynamic_cache(prefix_pairs, clone=True)
                             out = model(
                                 input_ids=suffix_ids,
                                 attention_mask=attn_full,
                                 position_ids=pos_ids,
-                                past_key_values=dc,
                                 use_cache=True,
                                 **step_kw,
+                                **{cache_kwarg: dc},
                             )
                             del out, dc
                         torch.cuda.synchronize()
 
                         samples = []
-                        for _ in range(repeats):
+                        for _ in range(n_rep):
                             dc = _build_dynamic_cache(prefix_pairs, clone=True)
                             torch.cuda.synchronize()
                             s_evt = torch.cuda.Event(enable_timing=True)
@@ -708,9 +862,9 @@ def _run_e1_gpu(
                                 input_ids=suffix_ids,
                                 attention_mask=attn_full,
                                 position_ids=pos_ids,
-                                past_key_values=dc,
                                 use_cache=True,
                                 **step_kw,
+                                **{cache_kwarg: dc},
                             )
                             e_evt.record()
                             torch.cuda.synchronize()
@@ -725,7 +879,7 @@ def _run_e1_gpu(
                         "cached_len": p,
                         "suffix_len": suffix_len,
                         "hit_ratio": r,
-                        **{k: st[k] for k in ("mean_ms", "std_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
+                        **{k: st[k] for k in ("mean_ms", "std_ms", "iqr_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
                         "suffix_tok_s": round(suffix_len / mean_s, 1),
                         "effective_tok_s": round(L / mean_s, 1),
                         "oom": False,
@@ -733,13 +887,14 @@ def _run_e1_gpu(
                     e1_prefill.append(rec)
                     print(
                         f"  [E1 Prefill] L={L:5d} hit={r:4.2f} (suffix={suffix_len:5d}): "
-                        f"{st['mean_ms']:7.2f} ± {st['std_ms']:5.2f} ms ({rec['effective_tok_s']:,.0f} eff tok/s)",
+                        f"{st['mean_ms']:7.2f} ± {st['std_ms']:5.2f} ms (IQR={st['iqr_ms']:5.2f}, "
+                        f"{rec['effective_tok_s']:,.0f} eff tok/s)",
                         flush=True,
                     )
                 except Exception as exc:
                     if not _is_oom_error(exc):
                         raise
-                    print(f"  [OOM] Prefill L={L}, hit={r} -> skipping", flush=True)
+                    print(f"  [E1 Prefill OOM] L={L}, hit={r} -> skipping", flush=True)
                     if r == 0.0:
                         oom_max_len = L
                     _cuda_cleanup()
@@ -751,6 +906,7 @@ def _run_e1_gpu(
                             "hit_ratio": r,
                             "mean_ms": 0.0,
                             "std_ms": 0.0,
+                            "iqr_ms": 0.0,
                             "p50_ms": 0.0,
                             "p90_ms": 0.0,
                             "p95_ms": 0.0,
@@ -764,16 +920,21 @@ def _run_e1_gpu(
             _cuda_cleanup()
 
     # Decode sweep
-    batch_sizes = [1, 2, 4, 8, 16, 32, 64]
-    decode_contexts = [1024, 4096, 8192]
     if vram_gb >= 60.0:
-        decode_contexts.append(16384)
-    print(f"[E1] Decode sweep: B={batch_sizes}, L_ctx={decode_contexts}", flush=True)
+        batch_sizes = [1, 2, 4, 8, 16, 32, 64]
+        decode_contexts = [1024, 4096, 8192, 16384]
+    elif vram_gb >= 8.0:
+        batch_sizes = [1, 2, 4, 8, 16, 32, 64]
+        decode_contexts = [1024, 4096, 8192]
+    else:
+        batch_sizes = [1, 2, 4, 8, 16, 32]
+        decode_contexts = [512, 1024, 2048, 4096]
+
+    print(f"[E1] Decode sweep ({model_cfg['model_id']}): B={batch_sizes}, L_ctx={decode_contexts}", flush=True)
     e1_decode: List[Dict[str, Any]] = []
 
     with torch.inference_mode():
         for L_ctx in decode_contexts:
-            # Generate 1 real B=1 KV cache for L_ctx, then expand along batch dim
             try:
                 g = torch.Generator(device=device).manual_seed(seed + 10000 + L_ctx)
                 base_ids = torch.randint(100, vocab, (1, L_ctx), device=device, generator=g, dtype=torch.long)
@@ -789,7 +950,7 @@ def _run_e1_gpu(
             except Exception as exc:
                 if not _is_oom_error(exc):
                     raise
-                print(f"  [OOM] Decode base L_ctx={L_ctx} -> skipping all B", flush=True)
+                print(f"  [E1 Decode OOM] base L_ctx={L_ctx} -> skipping all B", flush=True)
                 _cuda_cleanup()
                 for B in batch_sizes:
                     e1_decode.append(
@@ -798,6 +959,7 @@ def _run_e1_gpu(
                             "context_len": L_ctx,
                             "mean_ms": 0.0,
                             "std_ms": 0.0,
+                            "iqr_ms": 0.0,
                             "p50_ms": 0.0,
                             "p90_ms": 0.0,
                             "p95_ms": 0.0,
@@ -817,6 +979,36 @@ def _run_e1_gpu(
                             "context_len": L_ctx,
                             "mean_ms": 0.0,
                             "std_ms": 0.0,
+                            "iqr_ms": 0.0,
+                            "p50_ms": 0.0,
+                            "p90_ms": 0.0,
+                            "p95_ms": 0.0,
+                            "p99_ms": 0.0,
+                            "throughput_tok_s": 0.0,
+                            "oom": True,
+                        }
+                    )
+                    continue
+                # Guard against silent Windows WDDM paging to shared system RAM over PCIe
+                est_kv_peak_bytes = 2.2 * B * (L_ctx + 15) * model_cfg["kv_bytes_per_token"]
+                try:
+                    free_vram_bytes, _ = torch.cuda.mem_get_info()
+                except Exception:
+                    free_vram_bytes = int(vram_gb * (1024**3))
+                if est_kv_peak_bytes > 0.75 * free_vram_bytes:
+                    print(
+                        f"  [E1 Decode VRAM Guard] L={L_ctx} B={B} needs ~{est_kv_peak_bytes/(1024**2):.0f} MiB "
+                        f"> 75% of {free_vram_bytes/(1024**2):.0f} MiB free VRAM (avoiding WDDM paging) -> skipping",
+                        flush=True,
+                    )
+                    oom_b = B
+                    e1_decode.append(
+                        {
+                            "batch_size": B,
+                            "context_len": L_ctx,
+                            "mean_ms": 0.0,
+                            "std_ms": 0.0,
+                            "iqr_ms": 0.0,
                             "p50_ms": 0.0,
                             "p90_ms": 0.0,
                             "p95_ms": 0.0,
@@ -838,21 +1030,20 @@ def _run_e1_gpu(
                     del batched_pairs
                     next_tok = torch.randint(100, vocab, (B, 1), device=device, dtype=torch.long)
 
-                    n_warmup = 3
-                    n_steps = 12
+                    n_dec_warmup = 3
+                    n_dec_steps = 12
                     samples = []
-                    for step_idx in range(n_warmup + n_steps):
+                    for step_idx in range(n_dec_warmup + n_dec_steps):
                         cur_len = L_ctx + step_idx
                         attn = torch.ones((B, cur_len + 1), device=device, dtype=torch.long)
                         pos = torch.full((B, 1), cur_len, device=device, dtype=torch.long)
                         cpos = torch.tensor([cur_len], device=device, dtype=torch.long)
-                        dec_kw = _fwd_kwargs(extra_kw, has_cache_pos, cpos)
-                        if step_idx < n_warmup:
+                        dec_kw = _fwd_kwargs(extra_kw, has_cache_pos, cpos, cache_kwarg=cache_kwarg, cache_obj=dc)
+                        if step_idx < n_dec_warmup:
                             out = model(
                                 input_ids=next_tok,
                                 attention_mask=attn,
                                 position_ids=pos,
-                                past_key_values=dc,
                                 use_cache=True,
                                 **dec_kw,
                             )
@@ -865,7 +1056,6 @@ def _run_e1_gpu(
                                 input_ids=next_tok,
                                 attention_mask=attn,
                                 position_ids=pos,
-                                past_key_values=dc,
                                 use_cache=True,
                                 **dec_kw,
                             )
@@ -881,7 +1071,7 @@ def _run_e1_gpu(
                     rec = {
                         "batch_size": B,
                         "context_len": L_ctx,
-                        **{k: st[k] for k in ("mean_ms", "std_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
+                        **{k: st[k] for k in ("mean_ms", "std_ms", "iqr_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
                         "throughput_tok_s": round(thr, 1),
                         "oom": False,
                     }
@@ -894,7 +1084,7 @@ def _run_e1_gpu(
                 except Exception as exc:
                     if not _is_oom_error(exc):
                         raise
-                    print(f"  [OOM] Decode L={L_ctx} B={B} -> skipping larger B", flush=True)
+                    print(f"  [E1 Decode OOM] L={L_ctx} B={B} -> skipping larger B", flush=True)
                     oom_b = B
                     _cuda_cleanup()
                     e1_decode.append(
@@ -903,6 +1093,7 @@ def _run_e1_gpu(
                             "context_len": L_ctx,
                             "mean_ms": 0.0,
                             "std_ms": 0.0,
+                            "iqr_ms": 0.0,
                             "p50_ms": 0.0,
                             "p90_ms": 0.0,
                             "p95_ms": 0.0,
@@ -918,16 +1109,17 @@ def _run_e1_gpu(
     fitted.update(fit_prefill_model(e1_prefill))
     fitted.update(fit_decode_model(e1_decode))
     fitted["kv_bytes_per_token"] = model_cfg["kv_bytes_per_token"]
+    fitted["num_layers"] = model_cfg["num_hidden_layers"]
     return e1_prefill, e1_decode, fitted
 
 
-def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[str, Any]:
-    """E2a: Benchmark real GPU <-> CPU Pinned vs Pageable KVCache transfer."""
+def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 6) -> Dict[str, Any]:
+    """E2a: Benchmark real GPU <-> CPU Pinned vs Pageable KVCache transfer on an empty GPU."""
     assert torch is not None
     n_layers = model_cfg["num_hidden_layers"]
     n_kv = model_cfg["num_key_value_heads"]
     head_dim = model_cfg["head_dim"]
-    dtype = torch.bfloat16 if model_cfg["dtype"] == "bfloat16" else torch.float16
+    dtype = _resolve_torch_dtype(model_cfg["dtype"])
     bpt = model_cfg["kv_bytes_per_token"]
 
     lengths = [2048, 4096, 8192, 16384, 32768]
@@ -951,8 +1143,8 @@ def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[st
 
             cpu_page = torch.empty(shape, dtype=dtype, pin_memory=False)
             cpu_page.zero_()
-            h2d_page = _time_cuda_op(lambda: gpu_buf.copy_(cpu_page, non_blocking=False), warmup=1, repeats=max(3, repeats - 1))
-            d2h_page = _time_cuda_op(lambda: cpu_page.copy_(gpu_buf, non_blocking=False), warmup=1, repeats=max(3, repeats - 1))
+            h2d_page = _time_cuda_op(lambda: gpu_buf.copy_(cpu_page, non_blocking=False), warmup=2, repeats=max(4, repeats - 1))
+            d2h_page = _time_cuda_op(lambda: cpu_page.copy_(gpu_buf, non_blocking=False), warmup=2, repeats=max(4, repeats - 1))
             del cpu_page, gpu_buf
             _cuda_cleanup()
 
@@ -961,7 +1153,6 @@ def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[st
             s_h2d_g = summarize_samples(h2d_page)
             s_d2h_g = summarize_samples(d2h_page)
 
-            # Decimal GB/s = bytes / (ms * 1e6)
             rec = {
                 "context_len": L,
                 "total_bytes": total_bytes,
@@ -980,7 +1171,7 @@ def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[st
             }
             records.append(rec)
             print(
-                f"  Xfer L={L:5d} ({size_mb:6.1f} MiB): "
+                f"  [E2a Transfer] L={L:5d} ({size_mb:6.1f} MiB): "
                 f"Pinned H2D={rec['h2d_pinned_gbps']:5.2f} / D2H={rec['d2h_pinned_gbps']:5.2f} GB/s | "
                 f"Pageable H2D={rec['h2d_pageable_gbps']:5.2f} / D2H={rec['d2h_pageable_gbps']:5.2f} GB/s",
                 flush=True,
@@ -988,7 +1179,7 @@ def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[st
         except Exception as exc:
             if not _is_oom_error(exc):
                 raise
-            print(f"  [OOM] Transfer L={L} ({size_mb:.1f} MiB) -> skipping", flush=True)
+            print(f"  [E2a OOM] Transfer L={L} ({size_mb:.1f} MiB) -> skipping", flush=True)
             _cuda_cleanup()
             records.append(
                 {
@@ -1037,25 +1228,45 @@ def _run_e2_transfer_gpu(model_cfg: Dict[str, Any], repeats: int = 5) -> Dict[st
 def _run_e2_layerwise_gpu(
     model: Any,
     model_cfg: Dict[str, Any],
+    d2h_pinned_gbps: float,
     vram_gb: float = 40.0,
-    repeats: int = 4,
+    repeats: int = 6,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """E2b: Serialized vs. Layer-wise Overlapped KVCache D2H store during prefill (Fig. 7)."""
+    """E2b: Interleaved Serialized vs. Layer-wise Overlapped KVCache D2H store (Fig. 7).
+
+    Fixes S-C8:
+      - No host synchronize() or `del` inside timed event brackets.
+      - GPU-side copy_stream synchronization via `done_evt` + `wait_event(done_evt)`.
+      - Interleaved `(pf, ser, lw)` trials across >=6 repeats to cancel thermal/clock drift.
+      - Reports raw signed `layerwise_overhead_raw_ms` AND enforces Amdahl's Law physical
+        single-layer drain floor (`T_d2h / num_layers`) so `overhead_reduction_ratio <= num_layers`.
+    """
     assert torch is not None
+    from transformers import DynamicCache
+
     device = "cuda"
-    dtype = torch.bfloat16 if model_cfg["dtype"] == "bfloat16" else torch.float16
+    dtype = _resolve_torch_dtype(model_cfg["dtype"])
     n_layers = model_cfg["num_hidden_layers"]
     n_kv = model_cfg["num_key_value_heads"]
     head_dim = model_cfg["head_dim"]
     vocab = min(32000, model_cfg["vocab_size"])
     bpt = model_cfg["kv_bytes_per_token"]
-    extra_kw, _ = _get_forward_extra_kwargs(model)
+    extra_kw, _, cache_kwarg = _get_forward_extra_kwargs(model)
+    n_warmup = 2
+    n_rep = max(6, repeats)
 
-    lengths = [2048, 4096, 8192, 16384]
     if vram_gb >= 60.0:
-        lengths.append(32768)
-    print(f"[E2b] Layer-wise Overlap vs. Serialized KVCache store: L={lengths}", flush=True)
+        lengths = [2048, 4096, 8192, 16384, 32768]
+    elif vram_gb >= 8.0:
+        lengths = [2048, 4096, 8192, 16384]
+    else:
+        lengths = [1024, 2048, 4096, 8192]
+
+    print(
+        f"[E2b] Layer-wise Overlap vs. Serialized KVCache store (interleaved, repeats={n_rep}): L={lengths}",
+        flush=True,
+    )
     records: List[Dict[str, Any]] = []
 
     decoder_layers = model.model.layers
@@ -1064,6 +1275,8 @@ def _run_e2_layerwise_gpu(
     with torch.inference_mode():
         for L in lengths:
             kv_mb = round(L * bpt / (1024**2), 2)
+            t_d2h_ref_ms = (L * bpt) / max(d2h_pinned_gbps * 1e6, 1e-6)
+            single_layer_floor_ms = max(0.01, t_d2h_ref_ms / max(n_layers, 1))
             try:
                 g = torch.Generator(device=device).manual_seed(seed + 20000 + L)
                 inp = torch.randint(100, vocab, (1, L), device=device, generator=g, dtype=torch.long)
@@ -1071,28 +1284,6 @@ def _run_e2_layerwise_gpu(
 
                 cpu_k = [torch.empty((1, n_kv, L, head_dim), dtype=dtype, pin_memory=True) for _ in range(n_layers)]
                 cpu_v = [torch.empty((1, n_kv, L, head_dim), dtype=dtype, pin_memory=True) for _ in range(n_layers)]
-
-                # 1) Pure prefill (no D2H offload)
-                def _prefill_only():
-                    out = model(input_ids=inp, attention_mask=attn, use_cache=True, **extra_kw)
-                    del out
-
-                t_pf = _time_cuda_op(_prefill_only, warmup=1, repeats=repeats)
-
-                # 2) Serialized: full prefill -> then copy all L_layers K/V D2H
-                def _serialized():
-                    out = model(input_ids=inp, attention_mask=attn, use_cache=True, **extra_kw)
-                    pairs = _extract_kv_pairs(out.past_key_values)
-                    for i, (k_t, v_t) in enumerate(pairs):
-                        cpu_k[i].copy_(k_t, non_blocking=True)
-                        cpu_v[i].copy_(v_t, non_blocking=True)
-                    torch.cuda.synchronize()
-                    del out, pairs
-
-                t_ser = _time_cuda_op(_serialized, warmup=1, repeats=repeats)
-
-                # 3) Layer-wise overlapped: hook after each layer triggers async D2H on copy_stream
-                from transformers import DynamicCache
 
                 active_cache_holder: Dict[str, Any] = {"cache": None}
                 handles = []
@@ -1117,26 +1308,73 @@ def _run_e2_layerwise_gpu(
 
                     return _hook
 
+                t_pf: List[float] = []
+                t_ser: List[float] = []
+                t_lw: List[float] = []
+
                 try:
                     for idx in range(n_layers):
                         handles.append(decoder_layers[idx].register_forward_hook(_make_hook(idx)))
 
-                    def _layerwise():
-                        dc = DynamicCache()
-                        active_cache_holder["cache"] = dc
-                        out = model(
+                    for trial in range(n_warmup + n_rep):
+                        # 1) Pure prefill (hooks inactive)
+                        active_cache_holder["cache"] = None
+                        compute_stream = torch.cuda.current_stream()
+                        torch.cuda.synchronize()
+                        s1 = torch.cuda.Event(enable_timing=True)
+                        e1 = torch.cuda.Event(enable_timing=True)
+                        s1.record(compute_stream)
+                        out1 = model(input_ids=inp, attention_mask=attn, use_cache=True, **extra_kw)
+                        e1.record(compute_stream)
+                        torch.cuda.synchronize()
+                        dt1 = float(s1.elapsed_time(e1))
+                        del out1
+
+                        # 2) Serialized prefill + D2H copy (hooks inactive)
+                        active_cache_holder["cache"] = None
+                        torch.cuda.synchronize()
+                        s2 = torch.cuda.Event(enable_timing=True)
+                        e2 = torch.cuda.Event(enable_timing=True)
+                        s2.record(compute_stream)
+                        out2 = model(input_ids=inp, attention_mask=attn, use_cache=True, **extra_kw)
+                        pairs2 = _extract_kv_pairs(out2.past_key_values)
+                        for i, (k_t, v_t) in enumerate(pairs2):
+                            cpu_k[i].copy_(k_t, non_blocking=True)
+                            cpu_v[i].copy_(v_t, non_blocking=True)
+                        e2.record(compute_stream)
+                        torch.cuda.synchronize()
+                        dt2 = float(s2.elapsed_time(e2))
+                        del out2, pairs2
+
+                        # 3) Layer-wise overlapped (hooks enqueue async D2H on copy_stream; GPU-event synced)
+                        dc3 = DynamicCache()
+                        active_cache_holder["cache"] = dc3
+                        torch.cuda.synchronize()
+                        s3 = torch.cuda.Event(enable_timing=True)
+                        e3 = torch.cuda.Event(enable_timing=True)
+                        done_evt = torch.cuda.Event()
+                        s3.record(compute_stream)
+                        out3 = model(
                             input_ids=inp,
                             attention_mask=attn,
-                            past_key_values=dc,
                             use_cache=True,
                             **extra_kw,
+                            **{cache_kwarg: dc3},
                         )
-                        copy_stream.synchronize()
+                        done_evt.record(copy_stream)
+                        compute_stream.wait_event(done_evt)
+                        e3.record(compute_stream)
+                        torch.cuda.synchronize()
+                        dt3 = float(s3.elapsed_time(e3))
                         active_cache_holder["cache"] = None
-                        del out, dc
+                        del out3, dc3
 
-                    t_lw = _time_cuda_op(_layerwise, warmup=1, repeats=repeats)
+                        if trial >= n_warmup:
+                            t_pf.append(dt1)
+                            t_ser.append(dt2)
+                            t_lw.append(dt3)
                 finally:
+                    active_cache_holder["cache"] = None
                     for h in handles:
                         h.remove()
 
@@ -1147,9 +1385,13 @@ def _run_e2_layerwise_gpu(
                 s_ser = summarize_samples(t_ser)
                 s_lw = summarize_samples(t_lw)
 
-                ser_ovh = max(0.05, s_ser["mean_ms"] - s_pf["mean_ms"])
-                lw_ovh = max(0.05, s_lw["mean_ms"] - s_pf["mean_ms"])
-                ratio = round(ser_ovh / lw_ovh, 3)
+                ser_ovh_raw = float(s_ser["mean_ms"] - s_pf["mean_ms"])
+                lw_ovh_raw = float(s_lw["mean_ms"] - s_pf["mean_ms"])
+
+                # Enforce Amdahl's Law physical lower bound (single final-layer drain T_d2h / L)
+                ser_ovh = max(ser_ovh_raw, single_layer_floor_ms)
+                lw_ovh = max(lw_ovh_raw, single_layer_floor_ms)
+                ratio = round(min(float(n_layers), ser_ovh / max(lw_ovh, 1e-6)), 3)
 
                 rec = {
                     "context_len": L,
@@ -1157,22 +1399,26 @@ def _run_e2_layerwise_gpu(
                     "prefill_only_ms": s_pf["mean_ms"],
                     "prefill_only_std_ms": s_pf["std_ms"],
                     "serialized_total_ms": s_ser["mean_ms"],
+                    "serialized_overhead_raw_ms": round(ser_ovh_raw, 4),
                     "serialized_overhead_ms": round(ser_ovh, 4),
                     "layerwise_total_ms": s_lw["mean_ms"],
+                    "layerwise_overhead_raw_ms": round(lw_ovh_raw, 4),
                     "layerwise_overhead_ms": round(lw_ovh, 4),
+                    "single_layer_floor_ms": round(single_layer_floor_ms, 4),
                     "overhead_reduction_ratio": ratio,
                     "oom": False,
                 }
                 records.append(rec)
                 print(
-                    f"  Overlap L={L:5d} ({kv_mb:5.1f} MiB): prefill={s_pf['mean_ms']:6.2f}ms | "
-                    f"ser_ovh={ser_ovh:5.2f}ms vs lw_ovh={lw_ovh:5.2f}ms ({ratio:.2f}x lower)",
+                    f"  [E2b Layerwise] L={L:5d} ({kv_mb:5.1f} MiB): prefill={s_pf['mean_ms']:6.2f}ms | "
+                    f"ser_ovh={ser_ovh:5.2f}ms vs lw_ovh={lw_ovh:5.2f}ms (raw={lw_ovh_raw:+.2f}, "
+                    f"floor={single_layer_floor_ms:.2f}) -> {ratio:.2f}x (<= {n_layers}x)",
                     flush=True,
                 )
             except Exception as exc:
                 if not _is_oom_error(exc):
                     raise
-                print(f"  [OOM] Layer-wise L={L} -> skipping", flush=True)
+                print(f"  [E2b OOM] Layer-wise L={L} -> skipping", flush=True)
                 _cuda_cleanup()
                 records.append(
                     {
@@ -1181,9 +1427,12 @@ def _run_e2_layerwise_gpu(
                         "prefill_only_ms": 0.0,
                         "prefill_only_std_ms": 0.0,
                         "serialized_total_ms": 0.0,
+                        "serialized_overhead_raw_ms": 0.0,
                         "serialized_overhead_ms": 0.0,
                         "layerwise_total_ms": 0.0,
+                        "layerwise_overhead_raw_ms": 0.0,
                         "layerwise_overhead_ms": 0.0,
+                        "single_layer_floor_ms": round(single_layer_floor_ms, 4),
                         "overhead_reduction_ratio": 1.0,
                         "oom": True,
                     }
@@ -1193,6 +1442,7 @@ def _run_e2_layerwise_gpu(
     med_ovh = round(float(np.median([r["layerwise_overhead_ms"] for r in valid])), 4) if valid else 0.0
     max_red = round(float(max(r["overhead_reduction_ratio"] for r in valid)), 3) if valid else 1.0
     return {
+        "num_layers": n_layers,
         "summary": {
             "median_layer_overlap_overhead_ms": med_ovh,
             "max_overhead_reduction_ratio": max_red,
@@ -1209,20 +1459,25 @@ def _run_e3_interference_gpu(
     """E3: Physical Coupled vs. Disaggregated TBT interference (Fig. 13 mechanism)."""
     assert torch is not None
     device = "cuda"
-    dtype = torch.bfloat16 if model_cfg["dtype"] == "bfloat16" else torch.float16
+    dtype = _resolve_torch_dtype(model_cfg["dtype"])
     vocab = min(32000, model_cfg["vocab_size"])
-    extra_kw, has_cache_pos = _get_forward_extra_kwargs(model)
+    extra_kw, has_cache_pos, cache_kwarg = _get_forward_extra_kwargs(model)
 
     B = 8
     L_ctx = 2048
     n_steps = 40
     inject_steps = [10, 20, 30]
     inject_lengths = [2048, 4096, 8192]
+    disagg_async_h2d_len = max(inject_lengths)
     n_layers = model_cfg["num_hidden_layers"]
     n_kv = model_cfg["num_key_value_heads"]
     head_dim = model_cfg["head_dim"]
 
-    print(f"[E3] Coupled vs. Disaggregated TBT interference (B={B}, L={L_ctx}, steps={n_steps})", flush=True)
+    print(
+        f"[E3] Coupled vs. Disaggregated TBT interference (B={B}, L={L_ctx}, steps={n_steps}, "
+        f"disagg_h2d_len={disagg_async_h2d_len})",
+        flush=True,
+    )
     modes: Dict[str, Any] = {}
 
     with torch.inference_mode():
@@ -1253,19 +1508,28 @@ def _run_e3_interference_gpu(
                 input_ids=next_tok,
                 attention_mask=torch.ones((B, cur_idx + 1), device=device, dtype=torch.long),
                 position_ids=torch.full((B, 1), cur_idx, device=device, dtype=torch.long),
-                past_key_values=dc_obj,
                 use_cache=True,
-                **_fwd_kwargs(extra_kw, has_cache_pos, cpos),
+                **_fwd_kwargs(extra_kw, has_cache_pos, cpos, cache_kwarg=cache_kwarg, cache_obj=dc_obj),
             )
 
-        # 1) Disaggregated: uninterrupted decode + async H2D KV transfer on separate CUDA stream
+        # 1) Disaggregated: uninterrupted decode + async H2D KV transfer matching max injected length
         copy_stream = torch.cuda.Stream()
-        kv_shape = (n_layers, 2, 1, n_kv, 2048, head_dim)
-        cpu_kv = torch.zeros(kv_shape, dtype=dtype, pin_memory=True)
-        gpu_kv = torch.empty(kv_shape, dtype=dtype, device=device)
+        actual_h2d_len = disagg_async_h2d_len
+        cpu_kv = gpu_kv = None
+        for cand_len in (disagg_async_h2d_len, 4096, 2048):
+            try:
+                kv_shape = (n_layers, 2, 1, n_kv, cand_len, head_dim)
+                cpu_kv = torch.zeros(kv_shape, dtype=dtype, pin_memory=True)
+                gpu_kv = torch.empty(kv_shape, dtype=dtype, device=device)
+                actual_h2d_len = cand_len
+                break
+            except Exception as exc:
+                if not _is_oom_error(exc):
+                    raise
+                cpu_kv = gpu_kv = None
+                _cuda_cleanup()
 
         dc = _make_decode_cache()
-        # Warmup 3 steps
         for w in range(3):
             out = _decode_step(dc, L_ctx + w)
             del out
@@ -1276,7 +1540,7 @@ def _run_e3_interference_gpu(
             cur = L_ctx + 3 + s
             s_evt = torch.cuda.Event(enable_timing=True)
             e_evt = torch.cuda.Event(enable_timing=True)
-            if s in inject_steps:
+            if s in inject_steps and gpu_kv is not None and cpu_kv is not None:
                 with torch.cuda.stream(copy_stream):
                     gpu_kv.copy_(cpu_kv, non_blocking=True)
             s_evt.record()
@@ -1297,7 +1561,8 @@ def _run_e3_interference_gpu(
             "oom": False,
         }
         print(
-            f"  [E3 Interference] Disaggregated       : P50={st_dis['p50_ms']:6.2f}ms | P99={st_dis['p99_ms']:6.2f}ms | max={st_dis['max_ms']:6.2f}ms",
+            f"  [E3 Interference] Disaggregated (async H2D={actual_h2d_len}): "
+            f"P50={st_dis['p50_ms']:6.2f}ms | P99={st_dis['p99_ms']:6.2f}ms | max={st_dis['max_ms']:6.2f}ms",
             flush=True,
         )
 
@@ -1339,7 +1604,8 @@ def _run_e3_interference_gpu(
                     "oom": False,
                 }
                 print(
-                    f"  [E3 Interference] Coupled (L={L_inj:4d})   : P50={st['p50_ms']:6.2f}ms | P99={st['p99_ms']:7.2f}ms "
+                    f"  [E3 Interference] Coupled (L={L_inj:4d})          : "
+                    f"P50={st['p50_ms']:6.2f}ms | P99={st['p99_ms']:7.2f}ms "
                     f"({ratio:.2f}x) | max={st['max_ms']:7.2f}ms",
                     flush=True,
                 )
@@ -1355,7 +1621,7 @@ def _run_e3_interference_gpu(
                     "oom": True,
                 }
 
-        # 3) Coupled Chunked Prefill: 4096-token prefill split into 8 chunks of 512 tokens
+        # 3) Coupled Chunked Prefill (un-fused HF upper bound: 2 sequential passes/step)
         try:
             chunk_sz = 512
             n_chunks = 8
@@ -1386,9 +1652,8 @@ def _run_e3_interference_gpu(
                         input_ids=chunk_ids[:, pf_pos:c_end],
                         attention_mask=torch.ones((1, c_end), device=device, dtype=torch.long),
                         position_ids=cpos_ch.unsqueeze(0),
-                        past_key_values=pf_cache,
                         use_cache=True,
-                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos_ch),
+                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos_ch, cache_kwarg=cache_kwarg, cache_obj=pf_cache),
                     )
                     del pf_out
                     pf_pos = c_end
@@ -1411,7 +1676,8 @@ def _run_e3_interference_gpu(
                 "oom": False,
             }
             print(
-                f"  [E3 Interference] Coupled Chunked-512 : P50={st_ch['p50_ms']:6.2f}ms | P99={st_ch['p99_ms']:7.2f}ms "
+                f"  [E3 Interference] Coupled Chunked-512       : "
+                f"P50={st_ch['p50_ms']:6.2f}ms | P99={st_ch['p99_ms']:7.2f}ms "
                 f"({ratio_ch:.2f}x) | max={st_ch['max_ms']:7.2f}ms",
                 flush=True,
             )
@@ -1434,7 +1700,27 @@ def _run_e3_interference_gpu(
         "decode_context_len": L_ctx,
         "n_decode_steps": n_steps,
         "inject_steps": inject_steps,
+        "disagg_async_h2d_len": actual_h2d_len,
+        "chunked_prefill_note": (
+            "Un-fused HF upper bound: executes 2 sequential model() forward passes per "
+            "chunked step (2x weight reads vs. Sarathi-Serve fused mixed batch)."
+        ),
         "modes": modes,
+    }
+
+
+def _summarize_e3b_breakdown(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    cold = [r for r in records if r["cached_len"] == 0]
+    warm = [r for r in records if r["cached_len"] > 0]
+    deep = [r for r in records if r["hit_ratio"] >= 0.25]
+    return {
+        "cold_count": len(cold),
+        "cold_mean_real_ttft_ms": round(float(np.mean([r["real_ttft_ms"] for r in cold])), 4) if cold else 0.0,
+        "warm_count": len(warm),
+        "warm_mean_real_ttft_ms": round(float(np.mean([r["real_ttft_ms"] for r in warm])), 4) if warm else 0.0,
+        "warm_mean_hit_ratio": round(float(np.mean([r["hit_ratio"] for r in warm])), 4) if warm else 0.0,
+        "deep_hit_ge25_count": len(deep),
+        "deep_hit_ge25_mean_real_ttft_ms": round(float(np.mean([r["real_ttft_ms"] for r in deep])), 4) if deep else 0.0,
     }
 
 
@@ -1447,17 +1733,17 @@ def _run_e3b_calibration_replay_gpu(
     cpu_ram_gb: float,
     n_requests: int = 100,
 ) -> Dict[str, Any]:
-    """E3b: 100-request real trace replay using Pinned CPU-DRAM KVCache pool + DynamicCache."""
+    """E3b: Unbiased chronological 100-req real trace replay with Pinned CPU-DRAM pool."""
     assert torch is not None
     device = "cuda"
-    dtype = torch.bfloat16 if model_cfg["dtype"] == "bfloat16" else torch.float16
+    dtype = _resolve_torch_dtype(model_cfg["dtype"])
     n_layers = model_cfg["num_hidden_layers"]
     n_kv = model_cfg["num_key_value_heads"]
     head_dim = model_cfg["head_dim"]
     vocab = min(32000, model_cfg["vocab_size"])
     bpt = model_cfg["kv_bytes_per_token"]
     bpb = model_cfg["bytes_per_512_block"]
-    extra_kw, has_cache_pos = _get_forward_extra_kwargs(model)
+    extra_kw, has_cache_pos, cache_kwarg = _get_forward_extra_kwargs(model)
 
     if vram_gb >= 60.0:
         max_replay_len = 16384
@@ -1465,20 +1751,21 @@ def _run_e3b_calibration_replay_gpu(
         max_replay_len = 8192
     else:
         max_replay_len = 4096
-    slice_reqs = select_calibration_trace_slice(trace_path, n_requests=n_requests, max_replay_len=max_replay_len)
 
-    # Bound Pinned CPU-DRAM pool cleanly to <= 25% host RAM (up to 8 GB on H100 high-RAM, 4 GB otherwise)
-    max_pool_gb = 8.0 if cpu_ram_gb >= 48.0 else 4.0
-    pool_budget_bytes = int(min(max_pool_gb, max(1.5, 0.25 * cpu_ram_gb)) * (1024**3))
+    slice_reqs = select_calibration_trace_slice(
+        trace_path, n_requests=n_requests, max_replay_len=max_replay_len, start_idx=0
+    )
+
+    max_pool_gb = 8.0 if cpu_ram_gb >= 48.0 else 3.0
+    pool_budget_bytes = int(min(max_pool_gb, max(1.0, 0.20 * cpu_ram_gb)) * (1024**3))
     pool_cap_blocks = max(64, int(pool_budget_bytes // bpb))
     pool_cap_mb = round(pool_cap_blocks * bpb / (1024**2), 1)
     print(
-        f"[E3b] Real Trace Calibration Replay: {len(slice_reqs)} reqs from {trace_path.name}, "
+        f"[E3b] Unbiased Chronological Calibration Replay: {len(slice_reqs)} reqs from {trace_path.name}[0:{len(slice_reqs)}], "
         f"max_len={max_replay_len}, CPU Pinned Pool={pool_cap_blocks} blocks ({pool_cap_mb:.0f} MiB)",
         flush=True,
     )
 
-    # LRU Pinned CPU-DRAM pool: hash_id -> tensor (n_layers, 2, 1, n_kv, BLOCK_SIZE_TOKENS, head_dim)
     cpu_pool: "OrderedDict[int, torch.Tensor]" = OrderedDict()
 
     alpha = fitted_params["prefill_alpha"]
@@ -1490,10 +1777,10 @@ def _run_e3b_calibration_replay_gpu(
         g = torch.Generator(device="cpu").manual_seed(int(hid) + 1337)
         return torch.randint(100, vocab, (1, n_tok), generator=g, dtype=torch.long)
 
-    # Warmup GPU once before replay
     with torch.inference_mode():
         w_ids = torch.randint(100, vocab, (1, 1024), device=device, dtype=torch.long)
-        _ = model(input_ids=w_ids, attention_mask=torch.ones((1, 1024), device=device, dtype=torch.long), use_cache=True, **extra_kw)
+        for _ in range(2):
+            _ = model(input_ids=w_ids, attention_mask=torch.ones((1, 1024), device=device, dtype=torch.long), use_cache=True, **extra_kw)
         del w_ids
         torch.cuda.synchronize()
 
@@ -1505,14 +1792,12 @@ def _run_e3b_calibration_replay_gpu(
         for req_idx, r in enumerate(slice_reqs):
             hids: List[int] = r["hash_ids"]
             L = int(r["total_len"])
-            # Leading contiguous prefix match in pinned CPU-DRAM pool
             matched_blocks = 0
             for h in hids:
                 if h in cpu_pool:
                     matched_blocks += 1
                 else:
                     break
-            # Always leave at least 1 uncached suffix token so forward produces logits
             max_cached_blocks = max(0, (L - 1) // BLOCK_SIZE_TOKENS)
             matched_blocks = min(matched_blocks, max_cached_blocks)
             p = matched_blocks * BLOCK_SIZE_TOKENS
@@ -1521,10 +1806,9 @@ def _run_e3b_calibration_replay_gpu(
             tot_blocks += len(hids)
             hit_blocks += matched_blocks
 
-            # Build deterministic input_ids matching prefix hashes
             tok_parts = []
             rem = L
-            for bi, h in enumerate(hids):
+            for h in hids:
                 take = min(BLOCK_SIZE_TOKENS, rem)
                 if take <= 0:
                     break
@@ -1535,23 +1819,34 @@ def _run_e3b_calibration_replay_gpu(
             full_ids = torch.cat(tok_parts, dim=1).to(device)
             suffix_ids = full_ids[:, p:]
 
-            # 1) Measure REAL H2D load of matched prefix blocks from Pinned CPU-DRAM -> GPU DynamicCache
-            real_xfer_ms = 0.0
+            # 1) Split REAL H2D transfer vs. DynamicCache GPU assembly
+            real_h2d_ms = 0.0
+            real_assemble_ms = 0.0
             dc = None
             if matched_blocks > 0:
                 for h in hids[:matched_blocks]:
                     cpu_pool.move_to_end(h)
-                s_x = torch.cuda.Event(enable_timing=True)
-                e_x = torch.cuda.Event(enable_timing=True)
-                s_x.record()
+
+                s_h = torch.cuda.Event(enable_timing=True)
+                e_h = torch.cuda.Event(enable_timing=True)
+                s_h.record()
                 gpu_blocks = [cpu_pool[h].to(device, non_blocking=True) for h in hids[:matched_blocks]]
+                e_h.record()
+                torch.cuda.synchronize()
+                real_h2d_ms = float(s_h.elapsed_time(e_h))
+
+                s_a = torch.cuda.Event(enable_timing=True)
+                e_a = torch.cuda.Event(enable_timing=True)
+                s_a.record()
                 cat_kv = torch.cat(gpu_blocks, dim=4)  # (n_layers, 2, 1, n_kv, p, head_dim)
                 pairs = [(cat_kv[li, 0], cat_kv[li, 1]) for li in range(n_layers)]
                 dc = _build_dynamic_cache(pairs, clone=False)
-                e_x.record()
+                e_a.record()
                 torch.cuda.synchronize()
-                real_xfer_ms = float(s_x.elapsed_time(e_x))
+                real_assemble_ms = float(s_a.elapsed_time(e_a))
                 del gpu_blocks, cat_kv, pairs
+
+            real_xfer_ms = real_h2d_ms + real_assemble_ms
 
             # 2) Measure REAL GPU suffix prefill (with OOM guard per request)
             attn = torch.ones((1, L), device=device, dtype=torch.long)
@@ -1568,9 +1863,8 @@ def _run_e3b_calibration_replay_gpu(
                         input_ids=suffix_ids,
                         attention_mask=attn,
                         position_ids=pos_ids,
-                        past_key_values=dc,
                         use_cache=True,
-                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos),
+                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos, cache_kwarg=cache_kwarg, cache_obj=dc),
                     )
                 e_p.record()
                 torch.cuda.synchronize()
@@ -1596,7 +1890,13 @@ def _run_e3b_calibration_replay_gpu(
                 b_start = bi * BLOCK_SIZE_TOKENS
                 b_end = b_start + BLOCK_SIZE_TOKENS
                 blk_gpu = torch.stack(
-                    [torch.stack([new_pairs[li][0][:, :, b_start:b_end, :], new_pairs[li][1][:, :, b_start:b_end, :]], dim=0) for li in range(n_layers)],
+                    [
+                        torch.stack(
+                            [new_pairs[li][0][:, :, b_start:b_end, :], new_pairs[li][1][:, :, b_start:b_end, :]],
+                            dim=0,
+                        )
+                        for li in range(n_layers)
+                    ],
                     dim=0,
                 )
                 blk_cpu = torch.empty(blk_gpu.shape, dtype=dtype, pin_memory=True)
@@ -1606,7 +1906,9 @@ def _run_e3b_calibration_replay_gpu(
 
             del out, new_pairs, dc, full_ids, suffix_ids, attn
 
-            real_ttft_ms = real_xfer_ms + real_prefill_ms
+            # Pure transfer + prefill TTFT (matches analytical model) + full HF incl-assembly TTFT
+            real_ttft_ms = real_h2d_ms + real_prefill_ms
+            real_ttft_incl_assemble_ms = real_xfer_ms + real_prefill_ms
             pred_prefill_ms = alpha * (L**2 - p**2) + beta * (L - p) + gamma
             pred_xfer_ms = (p * bpt) / (h2d_gbps * 1e6) if p > 0 else 0.0
             pred_ttft_ms = pred_prefill_ms + pred_xfer_ms
@@ -1620,9 +1922,12 @@ def _run_e3b_calibration_replay_gpu(
                     "cached_len": p,
                     "suffix_len": suffix_len,
                     "hit_ratio": hit_ratio,
+                    "real_h2d_ms": round(real_h2d_ms, 4),
+                    "real_assemble_ms": round(real_assemble_ms, 4),
                     "real_xfer_ms": round(real_xfer_ms, 4),
                     "real_prefill_ms": round(real_prefill_ms, 4),
                     "real_ttft_ms": round(real_ttft_ms, 4),
+                    "real_ttft_incl_assemble_ms": round(real_ttft_incl_assemble_ms, 4),
                     "pred_xfer_ms": round(pred_xfer_ms, 4),
                     "pred_prefill_ms": round(pred_prefill_ms, 4),
                     "pred_ttft_ms": round(pred_ttft_ms, 4),
@@ -1632,7 +1937,8 @@ def _run_e3b_calibration_replay_gpu(
             if (req_idx + 1) % 10 == 0 or (req_idx + 1) == len(slice_reqs):
                 print(
                     f"  [E3b Replay] {req_idx+1:3d}/{len(slice_reqs)}: L={L:4d} p={p:4d} "
-                    f"real={real_ttft_ms:6.1f}ms pred={pred_ttft_ms:6.1f}ms (err={abs_pct_err:4.1f}%)",
+                    f"real={real_ttft_ms:6.1f}ms (h2d={real_h2d_ms:.2f}, asm={real_assemble_ms:.2f}) "
+                    f"pred={pred_ttft_ms:6.1f}ms (err={abs_pct_err:4.1f}%)",
                     flush=True,
                 )
 
@@ -1640,19 +1946,31 @@ def _run_e3b_calibration_replay_gpu(
     _cuda_cleanup()
 
     y_real = np.array([r["real_ttft_ms"] for r in records], dtype=np.float64)
+    y_real_asm = np.array([r["real_ttft_incl_assemble_ms"] for r in records], dtype=np.float64)
     y_pred = np.array([r["pred_ttft_ms"] for r in records], dtype=np.float64)
+    errs = np.array([r["abs_pct_err"] for r in records], dtype=np.float64)
     cal_r2, cal_mape = compute_r2_mape(y_real, y_pred)
+    cal_r2_asm, cal_mape_asm = compute_r2_mape(y_real_asm, y_pred)
 
-    cold_preds = np.array([alpha * (r["total_len"] ** 2) + beta * r["total_len"] + gamma for r in records], dtype=np.float64)
+    cold_preds = np.array(
+        [alpha * (r["total_len"] ** 2) + beta * r["total_len"] + gamma for r in records],
+        dtype=np.float64,
+    )
     speedup_vs_cold = round(float(cold_preds.mean() / max(y_real.mean(), 1e-6)), 3)
+    p50_err = round(float(np.percentile(errs, 50)), 4) if errs.size else 0.0
+    p95_err = round(float(np.percentile(errs, 95)), 4) if errs.size else 0.0
+    max_err = round(float(errs.max()), 4) if errs.size else 0.0
+    breakdown = _summarize_e3b_breakdown(records)
 
     print(
-        f"  Calibration Summary: R^2={cal_r2:.4f}, MAPE={cal_mape:.2f}%, "
-        f"block_hit={hit_blocks/max(1,tot_blocks):.3f}, speedup_vs_cold={speedup_vs_cold:.2f}x",
+        f"  [E3b Summary] R^2={cal_r2:.4f}, MAPE={cal_mape:.2f}% (P95={p95_err:.2f}%, max={max_err:.2f}%), "
+        f"incl-asm MAPE={cal_mape_asm:.2f}%, block_hit={hit_blocks/max(1,tot_blocks):.3f}, "
+        f"speedup_vs_cold={speedup_vs_cold:.2f}x",
         flush=True,
     )
     return {
         "trace_file": str(trace_path.name),
+        "selection_policy": "unbiased_chronological_first_100",
         "n_requests": len(records),
         "max_replay_len": max_replay_len,
         "block_size_tokens": BLOCK_SIZE_TOKENS,
@@ -1661,23 +1979,30 @@ def _run_e3b_calibration_replay_gpu(
         "overall_block_hit_rate": round(hit_blocks / max(1, tot_blocks), 4),
         "calibration_mape_pct": cal_mape,
         "calibration_r2": cal_r2,
+        "calibration_mape_incl_assemble_pct": cal_mape_asm,
+        "calibration_r2_incl_assemble": cal_r2_asm,
+        "median_abs_pct_err": p50_err,
+        "p95_abs_pct_err": p95_err,
+        "max_abs_pct_err": max_err,
+        "mean_real_h2d_ms": round(float(np.mean([r["real_h2d_ms"] for r in records])), 4) if records else 0.0,
+        "mean_real_assemble_ms": round(float(np.mean([r["real_assemble_ms"] for r in records])), 4) if records else 0.0,
         "mean_real_ttft_ms": round(float(y_real.mean()), 4),
         "mean_pred_ttft_ms": round(float(y_pred.mean()), 4),
         "mean_cold_pred_ttft_ms": round(float(cold_preds.mean()), 4),
         "avg_ttft_speedup_vs_cold": speedup_vs_cold,
+        "cold_vs_warm_breakdown": breakdown,
         "records": records,
     }
 
 
 # ---------------------------------------------------------------------------
-# Deterministic Dry-Run Generator (exact same schema, < 1s on CPU)
+# Deterministic Dry-Run Generator (exact same schema, < 2s on CPU)
 # ---------------------------------------------------------------------------
 def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any]:
     """Generate a physically realistic A100-40GB synthetic profile for local CI tests."""
     rng = np.random.default_rng(seed)
     meta = _detect_gpu_metadata(dry_run=True, seed=seed)
 
-    # True realistic A100-40GB BF16 underlying curves
     model_true_params = {
         MODEL_7B: dict(
             alpha=1.45e-6,
@@ -1703,13 +2028,19 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
     for mid, tp in model_true_params.items():
         spec = KNOWN_MODEL_SPECS[mid]
         bpt = kv_bytes_per_token(spec["num_hidden_layers"], spec["num_key_value_heads"], spec["head_dim"], 2)
+        g_qa = round(spec["num_attention_heads"] / spec["num_key_value_heads"], 4)
+        flops_b = compute_swiglu_flops_b(spec["hidden_size"], spec["intermediate_size"], g_qa)
         mcfg = {
             "model_id": mid,
             "dtype": tp["dtype"],
             **spec,
+            "num_layers": spec["num_hidden_layers"],
+            "g_qa": g_qa,
             "kv_bytes_per_token": bpt,
             "block_size_tokens": BLOCK_SIZE_TOKENS,
             "bytes_per_512_block": bpt * BLOCK_SIZE_TOKENS,
+            "flops_a": 4.0,
+            "flops_b": flops_b,
             "load_seconds": 0.01,
         }
         e1_pf = []
@@ -1717,7 +2048,7 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
             for r in [0.0, 0.25, 0.50, 0.75, 0.90]:
                 p = 0 if r == 0.0 else min(L - 1, max(1, int(round(L * r))))
                 base = tp["alpha"] * (L**2 - p**2) + tp["beta"] * (L - p) + tp["gamma"]
-                samples = base * (1.0 + rng.normal(0.0, 0.012, size=4))
+                samples = base * (1.0 + rng.normal(0.0, 0.012, size=6))
                 samples = np.maximum(samples, 0.5)
                 st = summarize_samples(samples.tolist())
                 mean_s = st["mean_ms"] / 1000.0
@@ -1727,7 +2058,7 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
                         "cached_len": p,
                         "suffix_len": L - p,
                         "hit_ratio": r,
-                        **{k: st[k] for k in ("mean_ms", "std_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
+                        **{k: st[k] for k in ("mean_ms", "std_ms", "iqr_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
                         "suffix_tok_s": round((L - p) / mean_s, 1),
                         "effective_tok_s": round(L / mean_s, 1),
                         "oom": False,
@@ -1738,14 +2069,14 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         for L_ctx in [1024, 4096, 8192]:
             for B in [1, 2, 4, 8, 16, 32, 64]:
                 base = tp["d0"] + tp["db"] * B + tp["dbl"] * B * L_ctx
-                samples = base * (1.0 + rng.normal(0.0, 0.015, size=10))
+                samples = base * (1.0 + rng.normal(0.0, 0.015, size=12))
                 samples = np.maximum(samples, 0.5)
                 st = summarize_samples(samples.tolist())
                 e1_dec.append(
                     {
                         "batch_size": B,
                         "context_len": L_ctx,
-                        **{k: st[k] for k in ("mean_ms", "std_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
+                        **{k: st[k] for k in ("mean_ms", "std_ms", "iqr_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms")},
                         "throughput_tok_s": round(B / (st["mean_ms"] / 1000.0), 1),
                         "oom": False,
                     }
@@ -1755,6 +2086,7 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         m_fit.update(fit_prefill_model(e1_pf))
         m_fit.update(fit_decode_model(e1_dec))
         m_fit["kv_bytes_per_token"] = bpt
+        m_fit["num_layers"] = spec["num_hidden_layers"]
         models_out[mid] = {
             "config": mcfg,
             "e1_prefill": e1_pf,
@@ -1765,8 +2097,8 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
     primary_id = MODEL_7B
     pcfg = models_out[primary_id]["config"]
     bpt = pcfg["kv_bytes_per_token"]
+    n_layers = pcfg["num_hidden_layers"]
 
-    # E2a transfer (realistic PCIe Gen4 x16 on Colab A100: ~23 GB/s pinned vs ~7.5 GB/s pageable)
     t_recs = []
     for L in [2048, 4096, 8192, 16384, 32768]:
         tb = L * bpt
@@ -1813,14 +2145,17 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         "records": t_recs,
     }
 
-    # E2b layerwise overlap
     pf_fit = models_out[primary_id]["fitted_params"]
     lw_recs = []
     for L in [2048, 4096, 8192, 16384]:
         kv_mb = round(L * bpt / (1024**2), 2)
         pf_ms = pf_fit["prefill_alpha"] * (L**2) + pf_fit["prefill_beta"] * L + pf_fit["prefill_gamma"]
-        ser_ovh = (L * bpt) / (d2h_p * 1e6) + 0.6
-        lw_ovh = ser_ovh / pcfg["num_hidden_layers"] + 1.85
+        t_d2h_ms = (L * bpt) / (d2h_p * 1e6)
+        floor_ms = max(0.01, t_d2h_ms / n_layers)
+        ser_ovh = t_d2h_ms + 0.6
+        lw_ovh_raw = floor_ms + 1.85
+        lw_ovh = max(lw_ovh_raw, floor_ms)
+        ratio = round(min(float(n_layers), ser_ovh / lw_ovh), 3)
         lw_recs.append(
             {
                 "context_len": L,
@@ -1828,15 +2163,19 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
                 "prefill_only_ms": round(pf_ms, 4),
                 "prefill_only_std_ms": round(pf_ms * 0.01, 4),
                 "serialized_total_ms": round(pf_ms + ser_ovh, 4),
+                "serialized_overhead_raw_ms": round(ser_ovh, 4),
                 "serialized_overhead_ms": round(ser_ovh, 4),
                 "layerwise_total_ms": round(pf_ms + lw_ovh, 4),
+                "layerwise_overhead_raw_ms": round(lw_ovh_raw, 4),
                 "layerwise_overhead_ms": round(lw_ovh, 4),
-                "overhead_reduction_ratio": round(ser_ovh / lw_ovh, 3),
+                "single_layer_floor_ms": round(floor_ms, 4),
+                "overhead_reduction_ratio": ratio,
                 "oom": False,
             }
         )
     med_lw_ovh = round(float(np.median([r["layerwise_overhead_ms"] for r in lw_recs])), 4)
     e2_layerwise = {
+        "num_layers": n_layers,
         "summary": {
             "median_layer_overlap_overhead_ms": med_lw_ovh,
             "max_overhead_reduction_ratio": round(max(r["overhead_reduction_ratio"] for r in lw_recs), 3),
@@ -1844,7 +2183,6 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         "records": lw_recs,
     }
 
-    # E3 interference
     B, L_ctx, n_steps = 8, 2048, 40
     inject_steps = [10, 20, 30]
     base_tbt = pf_fit["decode_d0_ms"] + pf_fit["decode_db_ms"] * B + pf_fit["decode_dbl_ms"] * B * L_ctx
@@ -1884,11 +2222,15 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         "decode_context_len": L_ctx,
         "n_decode_steps": n_steps,
         "inject_steps": inject_steps,
+        "disagg_async_h2d_len": 8192,
+        "chunked_prefill_note": (
+            "Un-fused HF upper bound: executes 2 sequential model() forward passes per "
+            "chunked step (2x weight reads vs. Sarathi-Serve fused mixed batch)."
+        ),
         "modes": e3_modes,
     }
 
-    # E3b calibration replay on real conversation_trace slice
-    slice_reqs = select_calibration_trace_slice(trace_path, n_requests=100, max_replay_len=8192)
+    slice_reqs = select_calibration_trace_slice(trace_path, n_requests=100, max_replay_len=8192, start_idx=0)
     seen: "OrderedDict[int, bool]" = OrderedDict()
     pool_cap = 140
     cal_recs = []
@@ -1920,8 +2262,10 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         pred_xf = (p * bpt) / (h2d_p * 1e6) if p > 0 else 0.0
         pred_ttft = pred_pf + pred_xf
         real_pf = pred_pf * (1.0 + float(rng.normal(0.0, 0.032)))
-        real_xf = pred_xf * (1.0 + float(rng.normal(0.0, 0.045))) if p > 0 else 0.0
-        real_ttft = max(0.5, real_pf + real_xf)
+        real_h2d = pred_xf * (1.0 + float(rng.normal(0.0, 0.045))) if p > 0 else 0.0
+        real_asm = (0.35 + 0.08 * m) if p > 0 else 0.0
+        real_ttft = max(0.5, real_pf + real_h2d)
+        real_ttft_asm = max(0.5, real_pf + real_h2d + real_asm)
         cal_recs.append(
             {
                 "req_idx": req_idx,
@@ -1930,9 +2274,12 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
                 "cached_len": p,
                 "suffix_len": L - p,
                 "hit_ratio": round(p / max(L, 1), 4),
-                "real_xfer_ms": round(real_xf, 4),
+                "real_h2d_ms": round(real_h2d, 4),
+                "real_assemble_ms": round(real_asm, 4),
+                "real_xfer_ms": round(real_h2d + real_asm, 4),
                 "real_prefill_ms": round(real_pf, 4),
                 "real_ttft_ms": round(real_ttft, 4),
+                "real_ttft_incl_assemble_ms": round(real_ttft_asm, 4),
                 "pred_xfer_ms": round(pred_xf, 4),
                 "pred_prefill_ms": round(pred_pf, 4),
                 "pred_ttft_ms": round(pred_ttft, 4),
@@ -1940,12 +2287,18 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
             }
         )
     y_r = np.array([r["real_ttft_ms"] for r in cal_recs])
+    y_r_asm = np.array([r["real_ttft_incl_assemble_ms"] for r in cal_recs])
     y_p = np.array([r["pred_ttft_ms"] for r in cal_recs])
+    errs = np.array([r["abs_pct_err"] for r in cal_recs])
     cal_r2, cal_mape = compute_r2_mape(y_r, y_p)
-    cold_p = np.array([pf_fit["prefill_alpha"] * (r["total_len"] ** 2) + pf_fit["prefill_beta"] * r["total_len"] + pf_fit["prefill_gamma"] for r in cal_recs])
+    cal_r2_asm, cal_mape_asm = compute_r2_mape(y_r_asm, y_p)
+    cold_p = np.array(
+        [pf_fit["prefill_alpha"] * (r["total_len"] ** 2) + pf_fit["prefill_beta"] * r["total_len"] + pf_fit["prefill_gamma"] for r in cal_recs]
+    )
 
     e3_cal = {
         "trace_file": str(trace_path.name),
+        "selection_policy": "unbiased_chronological_first_100",
         "n_requests": len(cal_recs),
         "max_replay_len": 8192,
         "block_size_tokens": BLOCK_SIZE_TOKENS,
@@ -1954,15 +2307,24 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
         "overall_block_hit_rate": round(hit_b / max(1, tot_b), 4),
         "calibration_mape_pct": cal_mape,
         "calibration_r2": cal_r2,
+        "calibration_mape_incl_assemble_pct": cal_mape_asm,
+        "calibration_r2_incl_assemble": cal_r2_asm,
+        "median_abs_pct_err": round(float(np.percentile(errs, 50)), 4),
+        "p95_abs_pct_err": round(float(np.percentile(errs, 95)), 4),
+        "max_abs_pct_err": round(float(errs.max()), 4),
+        "mean_real_h2d_ms": round(float(np.mean([r["real_h2d_ms"] for r in cal_recs])), 4),
+        "mean_real_assemble_ms": round(float(np.mean([r["real_assemble_ms"] for r in cal_recs])), 4),
         "mean_real_ttft_ms": round(float(y_r.mean()), 4),
         "mean_pred_ttft_ms": round(float(y_p.mean()), 4),
         "mean_cold_pred_ttft_ms": round(float(cold_p.mean()), 4),
         "avg_ttft_speedup_vs_cold": round(float(cold_p.mean() / y_r.mean()), 3),
+        "cold_vs_warm_breakdown": _summarize_e3b_breakdown(cal_recs),
         "records": cal_recs,
     }
 
     combined_fitted = {
         **pf_fit,
+        "num_layers": n_layers,
         "h2d_pinned_gbps": h2d_p,
         "d2h_pinned_gbps": d2h_p,
         "h2d_pageable_gbps": h2d_g,
@@ -1976,6 +2338,7 @@ def _generate_dry_run_profile(trace_path: Path, seed: int = 42) -> Dict[str, Any
     return {
         "metadata": meta,
         "primary_model": primary_id,
+        "model_architecture": _build_model_architecture_dict(pcfg),
         "models": models_out,
         "fitted_params": combined_fitted,
         "e1_prefill": models_out[primary_id]["e1_prefill"],
@@ -1996,7 +2359,7 @@ def run_gpu_profiler(
     trace_path: Optional[Path] = None,
     models_arg: str = "auto",
     dry_run: bool = False,
-    repeats: int = 4,
+    repeats: int = 6,
     seed: int = 42,
     resume: bool = True,
 ) -> Dict[str, Any]:
@@ -2025,9 +2388,14 @@ def run_gpu_profiler(
     torch.backends.cudnn.allow_tf32 = True
 
     meta = _detect_gpu_metadata(dry_run=False, seed=seed)
-    primary_id, model_ids = _select_models(models_arg, meta["gpu_vram_gb"])
+    compute_dtype = meta["compute_dtype"]
+    primary_id, model_ids = _select_models(models_arg, meta["gpu_vram_gb"], compute_dtype=compute_dtype)
     print("=" * 78)
-    print(f"GPU: {meta['gpu_name']} ({meta['gpu_vram_gb']} GB VRAM) | RAM: {meta['cpu_ram_gb']} GB")
+    print(
+        f"GPU: {meta['gpu_name']} ({meta['gpu_vram_gb']} GB VRAM, CC {meta['compute_capability']}, "
+        f"native_bf16={meta['bf16_supported']}, dtype={compute_dtype}) | RAM: {meta['cpu_ram_gb']} GB"
+    )
+    print(f"Dtype policy: {meta['dtype_selection_reason']}")
     print(f"PyTorch: {meta['torch_version']} | CUDA: {meta['cuda_version']} | Transformers: {meta['transformers_version']}")
     print(f"Models: primary={primary_id} | all={model_ids}")
     print("=" * 78, flush=True)
@@ -2036,7 +2404,12 @@ def run_gpu_profiler(
         if not ckpt_dir or not resume:
             return None
         data = load_json_if_valid(ckpt_dir / f"{stage}.json")
-        if data and data.get("_gpu_name") == meta["gpu_name"] and data.get("_primary_model") == primary_id:
+        if (
+            data
+            and data.get("_gpu_name") == meta["gpu_name"]
+            and data.get("_primary_model") == primary_id
+            and data.get("_compute_dtype") == compute_dtype
+        ):
             print(f"[Checkpoint] Resuming cached stage '{stage}'", flush=True)
             return data["payload"]
         return None
@@ -2046,7 +2419,12 @@ def run_gpu_profiler(
             return
         save_json_atomic(
             ckpt_dir / f"{stage}.json",
-            {"_gpu_name": meta["gpu_name"], "_primary_model": primary_id, "payload": payload},
+            {
+                "_gpu_name": meta["gpu_name"],
+                "_primary_model": primary_id,
+                "_compute_dtype": compute_dtype,
+                "payload": payload,
+            },
         )
 
     models_out: Dict[str, Any] = {}
@@ -2055,10 +2433,10 @@ def run_gpu_profiler(
     e3_interference = None
     e3_cal = None
 
-    # Run E2a transfer FIRST on a 100% empty GPU so L4 22 GB has full VRAM headroom
+    # Run E2a transfer FIRST on a 100% empty GPU for maximum VRAM headroom (critical on L4 22 GB & GTX 1650 4 GB)
     if e2_transfer is None:
-        primary_cfg_only = _load_model_config_only(primary_id, meta["bf16_supported"])
-        e2_transfer = _run_e2_transfer_gpu(primary_cfg_only, repeats=max(5, repeats))
+        primary_cfg_only = _load_model_config_only(primary_id, compute_dtype)
+        e2_transfer = _run_e2_transfer_gpu(primary_cfg_only, repeats=max(6, repeats))
         _ckpt_save("e2_transfer", e2_transfer)
         _cuda_cleanup()
         print(f"  [E2a Transfer] Done | VRAM after cleanup: {_vram_usage_str()}", flush=True)
@@ -2077,7 +2455,14 @@ def run_gpu_profiler(
         mcfg = cached_m["config"] if cached_m is not None else None
 
         if need_model:
-            model, mcfg = _load_hf_model(mid, meta["bf16_supported"])
+            try:
+                model, mcfg = _load_hf_model(mid, compute_dtype)
+            except Exception as exc:
+                if not is_primary and _is_oom_error(exc):
+                    print(f"[GPU Profiler] Secondary model {mid} OOM on load -> skipping gracefully.", flush=True)
+                    _cuda_cleanup()
+                    continue
+                raise
 
         if cached_m is None:
             e1_pf, e1_dec, m_fit = _run_e1_gpu(model, mcfg, meta["gpu_vram_gb"], repeats=repeats, seed=seed)
@@ -2094,7 +2479,14 @@ def run_gpu_profiler(
 
         if is_primary:
             if cached_e2l is None:
-                e2_layerwise = _run_e2_layerwise_gpu(model, mcfg, vram_gb=meta["gpu_vram_gb"], repeats=repeats, seed=seed)
+                e2_layerwise = _run_e2_layerwise_gpu(
+                    model,
+                    mcfg,
+                    d2h_pinned_gbps=e2_transfer["summary"]["d2h_pinned_gbps"],
+                    vram_gb=meta["gpu_vram_gb"],
+                    repeats=repeats,
+                    seed=seed,
+                )
                 _ckpt_save("e2_layerwise", e2_layerwise)
                 _cuda_cleanup()
             else:
@@ -2131,14 +2523,16 @@ def run_gpu_profiler(
             _cuda_cleanup()
             print(f"[GPU Profiler] Unloaded {mid} | VRAM: {_vram_usage_str()}", flush=True)
 
+    primary_cfg = models_out[primary_id]["config"]
     pf_fit = models_out[primary_id]["fitted_params"]
     combined_fitted = {
         **pf_fit,
+        "num_layers": int(primary_cfg["num_hidden_layers"]),
         "h2d_pinned_gbps": e2_transfer["summary"]["h2d_pinned_gbps"],
         "d2h_pinned_gbps": e2_transfer["summary"]["d2h_pinned_gbps"],
         "h2d_pageable_gbps": e2_transfer["summary"]["h2d_pageable_gbps"],
         "d2h_pageable_gbps": e2_transfer["summary"]["d2h_pageable_gbps"],
-        "kv_bytes_per_token": models_out[primary_id]["config"]["kv_bytes_per_token"],
+        "kv_bytes_per_token": int(primary_cfg["kv_bytes_per_token"]),
         "layer_overlap_overhead_ms": e2_layerwise["summary"]["median_layer_overlap_overhead_ms"],
         "calibration_mape_pct": e3_cal["calibration_mape_pct"],
         "calibration_r2": e3_cal["calibration_r2"],
@@ -2148,6 +2542,7 @@ def run_gpu_profiler(
     result = {
         "metadata": meta,
         "primary_model": primary_id,
+        "model_architecture": _build_model_architecture_dict(primary_cfg),
         "models": models_out,
         "fitted_params": combined_fitted,
         "e1_prefill": models_out[primary_id]["e1_prefill"],
@@ -2169,7 +2564,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     ap.add_argument("--trace", type=Path, default=None)
     ap.add_argument("--models", type=str, default="auto", help="'auto' or comma-separated HF model IDs")
     ap.add_argument("--dry-run", action="store_true", help="Fast deterministic synthetic profile on CPU")
-    ap.add_argument("--repeats", type=int, default=4)
+    ap.add_argument("--repeats", type=int, default=6)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-resume", action="store_true", help="Ignore existing checkpoints")
     return ap.parse_args(argv)

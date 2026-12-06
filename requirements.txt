@@ -1,4 +1,4 @@
-# Core deep learning & real LLM GPU profiling (Colab Pro+ A100/L4 or Kaggle T4)
+# Core deep learning & real LLM GPU profiling (Colab Pro+ H100/A100/L4, Kaggle T4, or local CUDA GTX 1650)
 torch>=2.2
 transformers>=4.45
 accelerate>=0.34
@@ -8,14 +8,16 @@ numpy>=1.26
 scipy>=1.11
 pandas>=2.1
 
-# Visualization
+# Visualization & image processing
 matplotlib>=3.8
 seaborn>=0.13
+Pillow>=10.0
 
 # Notebook & testing
 nbformat>=5.9
 pytest>=7.4
 
-# Academic IMRaD report (.docx) & presentation (.pptx) generation
+# Academic IMRaD report (.docx), native OMML XML & presentation (.pptx) generation
+lxml>=5.0
 python-docx>=1.1
 python-pptx>=1.0

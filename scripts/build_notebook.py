@@ -34,16 +34,16 @@ CELLS = [
 
 ---
 
-## Quy trình thực nghiệm 2 tầng (Colab Pro+ H100 / A100 / L4, hỗ trợ Kaggle & Local)
+## Quy trình thực nghiệm 2 tầng (Colab Pro+ H100 / A100 / L4, hỗ trợ Kaggle T4 & Local GTX 1650)
 
-1. **Cell 0 — Tự nhận diện môi trường & chuẩn bị kho mã + trace FAST '25**: Tự phát hiện `COLAB` → `KAGGLE` → `LOCAL`, hỗ trợ mount Google Drive (tùy chọn `USE_DRIVE`), tự đồng bộ kho `BenWork17/mooncake-fast25-repro-nhom09` và xác minh 3 trace chính thức (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`).
-2. **Cell 1 — Kiểm tra & cài đặt gói bổ trợ**: Giữ nguyên bản PyTorch CUDA sẵn có của Colab/Kaggle; chỉ cài bổ sung `transformers`, `accelerate`, `scipy`, `seaborn`, `matplotlib`, `pandas` khi thiếu.
-3. **Cell 2 — Tầng 1 (`gpu_profiler.py`)**: Đo trực tiếp trên GPU thực với `Qwen/Qwen2.5-7B-Instruct` & `Qwen/Qwen2.5-3B-Instruct` (BF16, PyTorch SDPA, `DynamicCache`):
+1. **Cell 0 — Tự nhận diện môi trường & chuẩn bị kho mã + trace FAST '25**: Tự phát hiện `COLAB` → `KAGGLE` → `LOCAL`, hỗ trợ mount Google Drive (tùy chọn `USE_DRIVE`), kiểm tra trạng thái sạch trước khi `git fetch`/`git pull --ff-only origin main` và xác minh 3 trace chính thức (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`).
+2. **Cell 1 — Kiểm tra & cài đặt gói bổ trợ**: Giữ nguyên bản PyTorch CUDA sẵn có của Colab/Kaggle; kiểm tra native BF16 (`SM >= 8.0`, không dùng emulation trên Turing); chỉ cài bổ sung `transformers`, `accelerate`, `scipy`, `seaborn`, `matplotlib`, `pandas` khi thiếu.
+3. **Cell 2 — Tầng 1 (`gpu_profiler.py`)**: Tự chọn tầng mô hình theo VRAM thực (`>= 18 GB`: `Qwen2.5-7B` + `3B` BF16; `8–17 GB`: `Qwen2.5-3B` FP16/BF16; `< 8 GB`: `Qwen2.5-0.5B` + `TinyLlama-1.1B` FP16), đo trực tiếp với PyTorch SDPA & `DynamicCache`:
    - **E1**: Bất đối xứng Prefill/Decode & bề mặt Prefill theo tỉ lệ khớp tiền tố (Fig. 2).
-   - **E2**: Băng thông truyền KVCache GPU↔CPU Pinned/Pageable & chồng lấp từng tầng bằng CUDA Stream (Fig. 7).
+   - **E2**: Băng thông truyền KVCache GPU↔CPU Pinned/Pageable & chồng lấp từng tầng bằng CUDA Stream + event sync + chặn dưới định luật Amdahl (Fig. 7).
    - **E3**: Nhiễu TBT thực tế giữa Coupled vs. Disaggregated vs. Chunked Prefill (cơ chế Fig. 13).
-   - **E3b**: Tái chạy 100 yêu cầu thực từ `conversation_trace.jsonl` qua Pinned CPU-DRAM KVCache Pool để hiệu chỉnh & đo sai số MAPE / $R^2$.
-4. **Cell 3 — Tầng 2 (`experiments.py`)**: Chạy toàn bộ bộ thí nghiệm E4–E7 + Ablations (5 seed, 95% CI, Wilcoxon) trên 3 trace FAST '25 chính thức với cả hồ sơ hiệu chỉnh GPU thực và hồ sơ tham chiếu FAST '25.
+   - **E3b**: Tái chạy 100 yêu cầu liên tiếp không thiên lệch đầu tiên từ `conversation_trace.jsonl` qua Pinned CPU-DRAM KVCache Pool để hiệu chỉnh & đo sai số MAPE / P95 / $R^2$.
+4. **Cell 3 — Tầng 2 (`experiments.py --resume`)**: Chạy toàn bộ bộ thí nghiệm E4–E7 + Ablations trên 3 trace FAST '25 chính thức với cả hồ sơ hiệu chỉnh GPU thực và hồ sơ tham chiếu FAST '25 (hỗ trợ `--resume` khi Colab ngắt kết nối).
 5. **Cell 4 — Sinh 6 biểu đồ chuẩn học thuật 300 DPI (`plot_figures.py`)**.
 6. **Cell 5 — Bảng đối chiếu trực tiếp với bài báo gốc & đóng gói `mooncake_nhom09_results.zip`** để tải về/đồng bộ báo cáo IMRaD.
 """,
@@ -128,11 +128,39 @@ def prepare_repo_dir() -> Path:
         return cwd
 
     if (target / ".git").is_dir():
-        print(f"Updating existing repo at {target}...")
-        subprocess.run(["git", "-C", str(target), "pull", "--ff-only"], check=False)
+        status = subprocess.run(
+            ["git", "-C", str(target), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if status:
+            print(
+                f"WARNING: Existing repo at {target} has uncommitted local changes; "
+                "skipping git pull to avoid clobbering local work."
+            )
+            print(status[:600])
+        else:
+            print(f"Syncing clean repo at {target} with origin/main...")
+            subprocess.run(["git", "-C", str(target), "fetch", "origin", "main"], check=True)
+            subprocess.run(["git", "-C", str(target), "pull", "--ff-only", "origin", "main"], check=True)
+        sha = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        print(f"Repo HEAD commit: {sha}")
     elif not target.exists():
         print(f"Cloning {REPO_URL} -> {target}...")
         subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(target)], check=True)
+        sha = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        print(f"Cloned HEAD commit: {sha}")
     return target
 
 
@@ -161,7 +189,7 @@ for fname in TRACE_FILES:
             url = f"{TRACE_BASE_URL}/{fname}"
             print(f"Downloading missing trace: {url}")
             urllib.request.urlretrieve(url, dst)
-    print(f"  [OK] {dst.name}: {dst.stat().st_size / (1024**2):.2f} MB")
+    print(f"  [OK] {dst.name}: {dst.stat().st_size / (1024**2):.2f} MiB")
 
 RESULTS_DIR = REPO_DIR / "results"
 FIGURES_DIR = REPO_DIR / "figures"
@@ -215,9 +243,14 @@ print(f"PyTorch      : {torch.__version__} | CUDA available: {HAS_CUDA} (CUDA {t
 print(f"Transformers : {transformers.__version__}")
 if HAS_CUDA:
     props = torch.cuda.get_device_properties(0)
+    try:
+        native_bf16 = props.major >= 8 and torch.cuda.is_bf16_supported(including_emulation=False)
+    except TypeError:
+        native_bf16 = props.major >= 8 and torch.cuda.is_bf16_supported()
     print(
-        f"GPU Device   : {props.name} | VRAM: {props.total_memory / (1024**3):.2f} GB "
-        f"| BF16: {torch.cuda.is_bf16_supported()}"
+        f"GPU Device   : {props.name} (SM {props.major}.{props.minor}) "
+        f"| VRAM: {props.total_memory / (1024**3):.2f} GB "
+        f"| Native BF16: {native_bf16} (dtype={'bfloat16' if native_bf16 else 'float16'})"
     )
 else:
     print("WARNING: No CUDA GPU detected. Cell 2 will fall back to --dry-run mode.")
@@ -273,10 +306,16 @@ if ret != 0:
 
 prof = json.loads(gpu_profile_path.read_text(encoding="utf-8"))
 fp = prof["fitted_params"]
+arch = prof.get("model_architecture", {})
+e3b = prof["e3_calibration_replay"]
 print("\\n" + "=" * 72)
 print(f"TIER 1 COMPLETE in {(time.perf_counter() - t0) / 60:.2f} min")
 print(f"GPU           : {prof['metadata']['gpu_name']} ({prof['metadata']['gpu_vram_gb']} GB)")
-print(f"Primary Model : {prof['primary_model']} (dry_run={prof['metadata']['dry_run']})")
+print(
+    f"Primary Model : {prof['primary_model']} "
+    f"(dtype={arch.get('dtype', 'n/a')}, kv={arch.get('kv_bytes_per_token', 0)/1024:.1f} KiB/tok, "
+    f"dry_run={prof['metadata']['dry_run']})"
+)
 print(
     f"Prefill Fit   : alpha={fp['prefill_alpha']:.3e}, beta={fp['prefill_beta']:.5f}, "
     f"gamma={fp['prefill_gamma']:.2f} ms (R^2={fp['prefill_r2']:.4f}, MAPE={fp['prefill_mape_pct']:.2f}%)"
@@ -291,12 +330,13 @@ print(
 )
 print(
     f"Layer Overlap : median overhead={fp['layer_overlap_overhead_ms']:.2f} ms | "
-    f"max reduction={prof['e2_layerwise']['summary']['max_overhead_reduction_ratio']:.2f}x"
+    f"max reduction={prof['e2_layerwise']['summary']['max_overhead_reduction_ratio']:.2f}x "
+    f"(<= {fp.get('num_layers', arch.get('num_layers', '?'))} layers)"
 )
 print(
-    f"Calibration   : 100-req conversation replay R^2={fp['calibration_r2']:.4f}, "
-    f"MAPE={fp['calibration_mape_pct']:.2f}%, "
-    f"speedup_vs_cold={prof['e3_calibration_replay']['avg_ttft_speedup_vs_cold']:.2f}x"
+    f"Calibration   : 100-req unbiased replay R^2={fp['calibration_r2']:.4f}, "
+    f"MAPE={fp['calibration_mape_pct']:.2f}%, P95 err={e3b.get('p95_abs_pct_err', 0.0):.2f}%, "
+    f"speedup_vs_cold={e3b['avg_ttft_speedup_vs_cold']:.2f}x"
 )
 print("=" * 72)
 """,
@@ -324,6 +364,7 @@ cmd = [
     str(RESULTS_DIR / "gpu_profile.json"),
     "--out-dir",
     str(RESULTS_DIR),
+    "--resume",
 ]
 print("Running:", " ".join(cmd))
 proc = subprocess.Popen(

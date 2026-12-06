@@ -395,20 +395,22 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
 
         lat_ratio = float(lats[-1] / max(lats[0], 1e-6))
         tput_ratio = float(tputs[-1] / max(tputs[0], 1e-6))
+        ctx_lbl = f"{best_ctx}" if best_ctx < 1024 else f"{best_ctx // 1024}k"
         ax.text(
-            0.04, 0.50,
-            f"L = {best_ctx // 1024}k | B: {bs[0]}→{bs[-1]}\n"
+            0.96, 0.05,
+            f"$l_{{\\mathrm{{ctx}}}}$ = {ctx_lbl} | b: {bs[0]}→{bs[-1]}\n"
             f"TBT: {_vn(lats[0], 1)}→{_vn(lats[-1], 1)} ms ({_vn(lat_ratio, 2)}×)\n"
             f"Tput: {_vn(tput_ratio, 1)}× ($R^2$={_vn(fp.get('decode_r2', 0.0), 3)})",
-            transform=ax.transAxes, fontsize=8.0, va="center",
-            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#D1D5DB", alpha=0.94),
+            transform=ax.transAxes, fontsize=7.8, ha="right", va="bottom",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#D1D5DB", alpha=0.96),
+            zorder=6,
         )
         ax.set_xticks(x_pos)
         ax.set_xticklabels([str(b) for b in bs])
         ax.set_ylim(0.0, 1.24)
         ax.yaxis.set_major_formatter(_vn_tick_fmt(1))
     ax.set_title("(b) E1b: Decode theo lô (Fig. 2)")
-    ax.set_xlabel("Kích thước lô Decode (B)")
+    ax.set_xlabel("Kích thước lô Decode (b)")
     ax.set_ylabel("Giá trị chuẩn hóa (÷ cực đại)")
     ax.legend(loc="upper left", fontsize=7.8)
 
@@ -470,7 +472,7 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
         ratios = [float(r.get("overhead_reduction_ratio", 1.0)) for r in lw_recs]
 
         ax.bar(x - w / 2, ser_ms, w, label="Tuần tự (Serialized D2H)", color=PALETTE["charcoal"], edgecolor="white", hatch="///", zorder=3)
-        ax.bar(x + w / 2, lay_ms, w, label=f"Chồng lấp từng tầng (L={n_layers})", color=PALETTE["teal"], edgecolor="white", zorder=3)
+        ax.bar(x + w / 2, lay_ms, w, label=f"Chồng lấp theo lớp ($L_{{layer}}$={n_layers})", color=PALETTE["teal"], edgecolor="white", zorder=3)
 
         ymax = max(max(ser_ms), max(lay_ms), 2.0)
         ax.set_ylim(0, ymax * 1.34)
@@ -484,7 +486,7 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
             )
         ax.set_xticks(x)
         ax.set_xticklabels(labels)
-    ax.set_title("(d) E2b: Chồng lấp từng tầng vs. Tuần tự (Fig. 7)")
+    ax.set_title("(d) E2b: Chồng lấp theo lớp vs. Tuần tự (Fig. 7)")
     ax.set_xlabel("Độ dài ngữ cảnh lưu KVCache (token)")
     ax.set_ylabel("Phụ phí thời gian (ms)")
     ax.legend(loc="upper left", fontsize=8.5)
@@ -513,26 +515,47 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
         ax.bar(x + w / 2, p99s, w, label="TBT P99 (đuôi trễ)", color=PALETTE["crimson"], edgecolor="white", hatch="///", zorder=3)
         ax.set_yscale("log")
         ymin = max(1.0, min(p50s) * 0.45)
-        ymax = max(p99s) * 3.4
+        ymax = max(p99s) * 3.8
         ax.set_ylim(ymin, ymax)
 
         for i_m, (v50, v99, sp) in enumerate(zip(p50s, p99s, spikes)):
-            close_pair = abs(np.log10(v99 / max(v50, 1e-6))) < 0.14
-            ax.text(
-                x[i_m] - w / 2,
-                v50 * (0.76 if close_pair else 1.12),
-                _vn(v50, 1),
-                ha="center", va="top" if close_pair else "bottom",
-                fontsize=7.3 if close_pair else 7.9,
-                color="white" if close_pair else PALETTE["navy"],
-                fontweight="bold" if close_pair else "normal",
-            )
+            close_pair = abs(np.log10(v99 / max(v50, 1e-6))) < 0.16
+            v50_str = _vn(v50, 1)
+            # Keep 4-char labels centered inside dark bar; place wider labels (>=5 chars) cleanly above-left
+            if close_pair and len(v50_str) <= 4:
+                ax.text(
+                    x[i_m] - w / 2,
+                    v50 * 0.76,
+                    v50_str,
+                    ha="center", va="top",
+                    fontsize=7.2, color="white", fontweight="bold",
+                )
+                p99_x = x[i_m] + w / 2
+            elif close_pair:
+                ax.text(
+                    x[i_m] - w / 2 - 0.04,
+                    v50 * 1.12,
+                    v50_str,
+                    ha="right", va="bottom",
+                    fontsize=7.4, color=PALETTE["navy"], fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.06", facecolor="white", edgecolor="none", alpha=0.86),
+                )
+                p99_x = x[i_m] + w / 2 + 0.05
+            else:
+                ax.text(
+                    x[i_m] - w / 2,
+                    v50 * 1.12,
+                    v50_str,
+                    ha="center", va="bottom",
+                    fontsize=7.8, color=PALETTE["navy"],
+                )
+                p99_x = x[i_m] + w / 2
             tag = f"{_vn(v99, 1)} ms\n({_vn(sp, 1)}×)"
             ax.text(
-                x[i_m] + w / 2,
-                v99 * 1.13,
+                p99_x,
+                v99 * 1.14,
                 tag,
-                ha="center", va="bottom", fontsize=7.9, fontweight="bold",
+                ha="center", va="bottom", fontsize=7.8, fontweight="bold",
                 color=PALETTE["crimson"] if i_m >= 2 else PALETTE["charcoal"],
             )
         ax.set_xticks(x)
@@ -540,7 +563,7 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
 
     d_bs = e3_int.get("decode_batch_size", 8)
     d_ctx = e3_int.get("decode_context_len", 2048)
-    ax.set_title(f"(e) E3: Nhiễu đuôi TBT (B={d_bs}, L={d_ctx})")
+    ax.set_title(f"(e) E3: Nhiễu đuôi TBT (b={d_bs}, $l_{{\\mathrm{{ctx}}}}$={d_ctx})")
     ax.set_xlabel("Chế độ thực thi lô Decode trên GPU")
     ax.set_ylabel("Độ trễ TBT (ms/token, thang log)")
     ax.legend(loc="upper left", fontsize=8.4)
@@ -670,20 +693,24 @@ def plot_fig2_cache_eviction_table1(results_dir: Path, fig_dir: Path) -> Path:
             )
             legend_handles, legend_labels = ax.get_legend_handles_labels()
         else:
-            # Highlight Global vs Local pooling advantage at 5,859 (3M tokens) or 30k
+            # Highlight Global vs Local pooling advantage at 5,859 (3M tokens) or 30k in clean upper-left space
             hi_idx = cap_to_x.get("5859", min(2, len(x) - 1))
             if len(lru_vals) > hi_idx and len(loc_vals) > hi_idx:
                 gap = lru_vals[hi_idx] - loc_vals[hi_idx]
                 if gap > 1.0:
                     ax.annotate(
                         "", xy=(x[hi_idx], lru_vals[hi_idx]), xytext=(x[hi_idx], loc_vals[hi_idx]),
-                        arrowprops=dict(arrowstyle="<->", color=PALETTE["crimson"], lw=1.6),
+                        arrowprops=dict(arrowstyle="<->", color=PALETTE["crimson"], lw=1.7),
+                        zorder=5,
                     )
-                    ax.text(
-                        x[hi_idx] + 0.16, 0.5 * (lru_vals[hi_idx] + loc_vals[hi_idx]),
-                        f"+{_vn(gap, 1)} đ.%\n(Global Pool)",
-                        fontsize=8.6, fontweight="bold", color=PALETTE["crimson"], va="center",
-                        bbox=dict(boxstyle="round,pad=0.16", facecolor="white", edgecolor="none", alpha=0.86),
+                    ax.annotate(
+                        f"+{_vn(gap, 1)} đ.% (3M tok)\nGlobal vs. Local",
+                        xy=(x[hi_idx], lru_vals[hi_idx]),
+                        xytext=(max(0.15, x[hi_idx] - 0.65), min(56.0, lru_vals[hi_idx] + 22.0)),
+                        fontsize=8.3, fontweight="bold", color=PALETTE["crimson"], ha="left", va="center",
+                        bbox=dict(boxstyle="round,pad=0.26", facecolor="white", edgecolor=PALETTE["crimson"], alpha=0.98, lw=0.8),
+                        arrowprops=dict(arrowstyle="->", color=PALETTE["crimson"], lw=1.0, connectionstyle="arc3,rad=0.12"),
+                        zorder=7,
                     )
             fast_ref = paper_ref.get("fast25_local_vs_global_3m_tokens", {}).get("conversation", {})
             if fast_ref:
@@ -968,11 +995,13 @@ def plot_fig4_e2e_goodput_figs11_13(results_dir: Path, fig_dir: Path) -> Path:
         ax.bar(x + w, m_rps, w, label="Mooncake", color=PALETTE["navy"], edgecolor="white", zorder=3)
 
         ymax = max(max(m_rps), max(c_rps), max(v_rps), 0.2)
-        ax.set_ylim(0, ymax * 1.35)
-        for i_k, (mv, gv) in enumerate(zip(m_rps, gains)):
+        ax.set_ylim(0, ymax * 1.44)
+        for i_k, (mv, cv, gv) in enumerate(zip(m_rps, c_rps, gains)):
+            top_y = max(mv, cv) + ymax * 0.03
             ax.text(
-                x[i_k] + w, mv + ymax * 0.03, f"{_vn(gv, 0, signed=True)}%",
-                ha="center", va="bottom", fontsize=7.9, fontweight="bold", color=PALETTE["navy"],
+                x[i_k] + w, top_y, f"{_vn(gv, 0, signed=True)}%",
+                ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=PALETTE["navy"],
+                bbox=dict(boxstyle="round,pad=0.06", facecolor="white", edgecolor="none", alpha=0.86),
             )
         ax.set_xticks(x)
         ax.set_xticklabels(lc_keys)
@@ -1059,22 +1088,26 @@ def plot_fig4_e2e_goodput_figs11_13(results_dir: Path, fig_dir: Path) -> Path:
         cis = [min(float(g.get("systems", {}).get(sk, {}).get("goodput_rps", {}).get("ci95", 0.0)), max(0.1, v * 0.2)) for (_, g), v in zip(groups, vals)]
         max_gp = max(max_gp, max(vals) if vals else 1.0)
         ax.bar(x + off, vals, w, yerr=cis, capsize=2.5, label=slbl, color=col, hatch=ht, edgecolor="white", zorder=3)
-    ax.set_ylim(0, max_gp * 1.44)
+    ax.set_ylim(0, max_gp * 1.48)
+    group_peaks: list[float] = []
     for gi, (_, g) in enumerate(groups):
         mc_entry = g.get("systems", {}).get("mooncake_10p10d", {}).get("goodput_rps", {})
         mc_v = float(mc_entry.get("mean", 0.0))
         mc_ci = min(float(mc_entry.get("ci95", 0.0)), max(0.1, mc_v * 0.2))
+        group_peaks.append(mc_v + mc_ci)
         gain_p = float(g.get("goodput_gain_vs_vllm_pct", 0.0))
         ax.text(
             x[gi] + w, mc_v + mc_ci + max_gp * 0.04, f"{_vn(gain_p, 1, signed=True)}%",
             ha="center", va="bottom", fontsize=8.6, fontweight="bold", color=PALETTE["navy"],
-            bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.84),
+            bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.90),
         )
     ax.set_xticks(x)
     ax.set_xticklabels([lbl for lbl, _ in groups], fontsize=8.6)
     ax.set_title("(f) E6c: Goodput (toolagent)")
     ax.set_ylabel("Strict Goodput (req/s)")
-    ax.legend(loc="upper left", fontsize=7.8)
+    # Place legend on whichever side has shorter bars so '+XX,X%' is NEVER obscured!
+    leg_loc = "upper right" if (len(group_peaks) >= 2 and group_peaks[0] >= group_peaks[1]) else "upper left"
+    ax.legend(loc=leg_loc, fontsize=7.8)
 
     return _save_fig(fig, fig_dir / "fig4_e2e_goodput_figs11_13.png")
 
@@ -1209,7 +1242,7 @@ def plot_fig5_early_rejection_fig9(results_dir: Path, fig_dir: Path) -> Path:
         osc = float(pol_d.get("pd_imbalance_std", ts.get("pd_imbalance_std", 0.0)))
         corr = float(pol_d.get("pd_load_corr", ts.get("pd_load_corr", 0.0)))
         ax.text(
-            0.98, 0.07, f"σ(P−D) = {_vn(osc, 3)} | r(P,D) = {_vn(corr, 2, signed=True)}",
+            0.98, 0.07, f"σ(D) = {_vn(osc, 3)} | r(P,D) = {_vn(corr, 2, signed=True)}",
             transform=ax.transAxes, ha="right", va="bottom", fontsize=8.3, fontweight="bold", color=PALETTE["ink"],
             bbox=dict(boxstyle="round,pad=0.24", facecolor="white", edgecolor="#D1D5DB", alpha=0.94),
         )
@@ -1315,9 +1348,9 @@ def plot_fig6_ablations_sensitivity(results_dir: Path, fig_dir: Path) -> Path:
     ax.set_xlim(min_bw * 0.76, 290.0)
     if use_log_y:
         ax.set_yscale("log")
-        ax.set_ylim(max(0.2, min_ttft * 0.5), max_ttft * 2.4)
+        ax.set_ylim(max(0.2, min_ttft * 0.5), max_ttft * 5.2)
     else:
-        ax.set_ylim(0, max_ttft * 1.28)
+        ax.set_ylim(0, max_ttft * 1.38)
 
     # Overlay FAST '25 Goodput knee cleanly on right Y-axis
     ref_bw_rows = bw_map.get("fast25_reference", [])
@@ -1334,15 +1367,16 @@ def plot_fig6_ablations_sensitivity(results_dir: Path, fig_dir: Path) -> Path:
         )
         ax2.set_ylabel("Goodput (req/s)", color=PALETTE["amber"], fontsize=9.4, labelpad=3)
         ax2.tick_params(axis="y", colors=PALETTE["amber"], labelsize=8.8)
-        ax2.set_ylim(0, max(max(gy), 1.0) * 1.28)
+        ax2.set_ylim(0, max(max(gy), 1.0) * 1.36)
         h_all = h_all + ln_gp
         l_all = l_all + ["Goodput (req/s)"]
 
+    # Place all 4 milestone tags in the dedicated upper sky band (above every TTFT & Goodput curve!)
     milestones = [
-        (5.86, "PT(3)\nA800", PALETTE["crimson"], 0.96, "left"),
-        (25.0, "PCIe4", PALETTE["slate"], 0.96, "left"),
-        (87.0, "4×200G", PALETTE["slate"], 0.80, "right"),
-        (190.0, "8×400G", PALETTE["charcoal"], 0.62, "right"),
+        (5.86, "PT(3)\nA800", PALETTE["crimson"], 0.98, "left"),
+        (25.0, "PCIe4", PALETTE["slate"], 0.98, "left"),
+        (87.0, "4×200G", PALETTE["slate"], 0.89, "right"),
+        (190.0, "8×400G", PALETTE["charcoal"], 0.81, "right"),
     ]
     y_lo_ax, y_hi_ax = ax.get_ylim()
     for bw_v, mlbl, mcol, yfrac, align_h in milestones:
@@ -1355,7 +1389,8 @@ def plot_fig6_ablations_sensitivity(results_dir: Path, fig_dir: Path) -> Path:
         ax.text(
             x_txt, y_pos, mlbl, fontsize=7.3, fontweight="bold",
             color=mcol, ha=align_h, va="top",
-            bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.82),
+            bbox=dict(boxstyle="round,pad=0.10", facecolor="white", edgecolor="none", alpha=0.90),
+            zorder=6,
         )
     tick_bws = [b for b in [1.0, 2.5, 5.0, 12.5, 25.0, 50.0, 87.0, 190.0] if not all_bws or b >= min_bw * 0.9]
     ax.set_xticks(tick_bws)
@@ -1363,7 +1398,8 @@ def plot_fig6_ablations_sensitivity(results_dir: Path, fig_dir: Path) -> Path:
     ax.set_title("(b) Băng thông: PCIe vs. RDMA")
     ax.set_xlabel("Băng thông KVCache (GB/s, log)")
     ax.set_ylabel("TTFT TB (giây)" + (" [log]" if use_log_y else ""))
-    ax.legend(h_all, l_all, loc="lower left", fontsize=7.4, framealpha=0.93)
+    # Anchor legend cleanly outside plot frame below X-label so zero curves are ever overlapped!
+    ax.legend(h_all, l_all, loc="upper center", bbox_to_anchor=(0.50, -0.24), ncol=3, fontsize=7.5, columnspacing=0.8, handlelength=1.5, framealpha=0.95)
 
     # ---- (c) Unbiased E3b Calibration Parity Plot ----
     ax = axes[2]
@@ -1640,7 +1676,7 @@ def plot_slide_fig8_er(results_dir: Path, fig_dir: Path) -> Path:
             ax.set_xlim(0, max(t_min[-1], 0.5))
         osc = float(pd.get("pd_imbalance_std", ts.get("pd_imbalance_std", 0.0)))
         ax.text(
-            0.98, 0.10, f"σ(P−D) = {_vn(osc, 3)}", transform=ax.transAxes,
+            0.98, 0.10, f"σ(D) = {_vn(osc, 3)}", transform=ax.transAxes,
             ha="right", va="bottom", fontsize=11.8, fontweight="bold", color=PALETTE["ink"],
             bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="#D1D5DB", alpha=0.95),
         )

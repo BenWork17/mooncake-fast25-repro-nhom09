@@ -288,13 +288,13 @@ class HardwareProfile:
         tbt_slo_s = min(0.25, max(0.025, round(5.0 * base_tbt_s, 3)))
 
         # Sarathi-Serve chunk budget: choose chunk size in {64, 128, 256, 512} whose quadratic compute
-        # at representative context depth L_ref=4096 stays <= 60% of TBT SLO (keeps 512 on A100/H100/L4,
-        # adapts cleanly to 128 on slower laptop GPUs like GTX 1650 FP32!).
+        # at representative context depth L_ref=4096 stays <= 45% of TBT SLO (keeps 512 on A100/H100/L4,
+        # adapts cleanly to 64/128 on slower laptop GPUs like GTX 1650 FP32 under additive fused TBT!).
         chunk_tok = 512
         for cand_c in (512, 256, 128, 64):
             c_end = 4096 + cand_c
             c_ms = (alpha * (float(c_end) ** 2 - 4096.0 ** 2) + beta * cand_c) * 1.08 + 0.15 * gamma
-            if (c_ms / 1000.0) <= 0.60 * tbt_slo_s:
+            if (c_ms / 1000.0) <= 0.45 * tbt_slo_s:
                 chunk_tok = cand_c
                 break
         else:
@@ -684,9 +684,9 @@ class _ContinuousBatchDecodeNode:
     ) -> None:
         """Coupled-mode physical interference:
         - `fused_decode_step=False` (vanilla vLLM): full prefill preempts decode (step = base_tbt + stall_dur).
-        - `fused_decode_step=True` (Sarathi-Serve chunked prefill): decode piggybacks on the chunk's
-          single weight-read forward pass (step = max(base_tbt, stall_dur) + 0.15*base_tbt) and
-          advances active decodes by 1 token during that fused iteration!
+        - `fused_decode_step=True` (Sarathi-Serve chunked prefill): amortizes ONLY the shared model-weight
+          HBM read (`~0.5 * d0`), NOT prefill GEMM/attention or decode KV attention (`iter_dur = base_tbt +
+          max(0, stall_dur - 0.5*d0)`), and advances active decodes by 1 token during that fused step!
         """
         self.advance_to(stall_start_s)
         if not self.active or stall_dur_s <= 0.0:
@@ -694,7 +694,8 @@ class _ContinuousBatchDecodeNode:
             return
         base_tbt = self.current_tbt_s()
         if fused_decode_step:
-            iter_dur = max(base_tbt, stall_dur_s) + 0.15 * base_tbt
+            d0_s = self.hw.decode_d0_ms / 1000.0
+            iter_dur = base_tbt + max(0.0, stall_dur_s - 0.5 * d0_s)
             still_active: list[_ActiveDecodeReq] = []
             self.now_s = stall_start_s + iter_dur
             for r in self.active:
@@ -916,8 +917,8 @@ def _simulate_coupled(
 
         if not is_chunked:
             t_prefill_base = hw.prefill_compute_s(req.input_length, hit_tok)
-            if cfg.coupled_isolate_long_context and req.input_length >= 16384 and node.active:
-                # Per arXiv:2407.00079v5 §8.1.2 (p. 16): long-context vLLM runs BS=1 individually
+            if cfg.coupled_isolate_long_context and req.input_length >= 65536 and node.active:
+                # Per arXiv:2407.00079v5 §8.1.2 (p. 16): ultra-long >=64k coupled vLLM isolates BS=1
                 node.drain()
                 t_start = max(t_start, node.now_s)
             node.inject_prefill_stall(t_start, t_prefill_base)
@@ -925,8 +926,8 @@ def _simulate_coupled(
             prefill_free_s[best_i] = t_end
             prefill_busy_s += t_prefill_base
         else:
-            # Sarathi-Serve fused chunked prefill (512-tok quadratic chunks piggybacked with decode)
-            chunk_sz = max(128, hw.coupled_prefill_chunk_tokens)
+            # Sarathi-Serve fused chunked prefill (quadratic chunks piggybacked with decode)
+            chunk_sz = max(64, hw.coupled_prefill_chunk_tokens)
             cur = t_start
             pos = hit_tok
             if pos >= req.input_length:
@@ -935,9 +936,13 @@ def _simulate_coupled(
                 cur = node.now_s
                 prefill_busy_s += c_dur
             else:
+                # Extra per-chunk KV re-read pressure when chunking long >=16k prompts (Sarathi-Serve §3.2)
+                long_ctx_kv_reread_s_per_tok = (
+                    (hw.kv_bytes_per_token / (1500.0 * 1e9)) if req.input_length >= 16384 else 0.0
+                )
                 while pos < req.input_length:
                     c_end = min(req.input_length, pos + chunk_sz)
-                    c_dur = hw.chunk_prefill_compute_s(c_end, pos)
+                    c_dur = hw.chunk_prefill_compute_s(c_end, pos) + pos * long_ctx_kv_reread_s_per_tok
                     node.inject_prefill_stall(cur, c_dur, fused_decode_step=True)
                     cur = node.now_s
                     prefill_busy_s += c_dur
@@ -1033,10 +1038,10 @@ def _simulate_disaggregated(
     # Committed in-flight prefills for §7.4 flow-conservation load projection:
     # entries are (committed_t_pf_end, req_id, input_length)
     committed_inflight: list[tuple[float, int, int]] = []
-    # Online running mean output length (tokens/req) for zero-lag Little's-Law departure rate
+    # Online running mean output length (tokens/req) with neutral prior (no trace-mean leak, S2-C3)
     out_tok_sum = 0.0
     out_tok_cnt = 0
-    default_out_tok = 182.0
+    default_out_tok = 128.0
 
     n_rejected_early = 0
     n_rejected_late = 0
@@ -1059,15 +1064,20 @@ def _simulate_disaggregated(
 
     def _current_mean_out_tokens() -> float:
         # Unbiased right-censored Total-Time-on-Test (TTT) estimator (zero future peeking!):
-        # includes tokens already generated by still-active decode requests + empirical prior
-        # so early warmup is never biased downward by fast-finishing short outputs.
+        # Active requests are halfway through decode on average (0.5 * active_cnt equivalent completions),
+        # preventing startup bias without leaking any trace-specific prior mean (neutral 128.0, prior=10).
         active_gen = sum(
             max(0.0, r.output_length - r.rem_tokens)
             for dn in d_nodes
             for r in dn.active
         )
-        prior_n = 200.0
-        return max(16.0, (out_tok_sum + active_gen + prior_n * default_out_tok) / (out_tok_cnt + prior_n))
+        active_cnt = sum(len(dn.active) for dn in d_nodes)
+        prior_n = 10.0
+        return max(
+            16.0,
+            (out_tok_sum + active_gen + prior_n * default_out_tok)
+            / (out_tok_cnt + 0.5 * active_cnt + prior_n),
+        )
 
     def _record_p_busy(t_start: float, t_end: float) -> None:
         if p_busy_bin is None or t_end <= t_start:
@@ -1258,8 +1268,23 @@ def _simulate_disaggregated(
                     if cand_owner < 0 or cand_owner == i or cand_blk <= loc_blk:
                         continue
                     cand_rem_tok = min(req.input_length, cand_blk * req.block_size)
-                    cand_base_xf = max(0.01, hw.transfer_time_s(cand_rem_tok, hw.transfer_bw_gbps))
-                    cand_cong = cand_tx_wait / cand_base_xf
+                    xfer_tok = max(0, cand_rem_tok - loc_tok)
+                    pf_mig = hw.prefill_with_kv_io_s(
+                        req.input_length,
+                        cand_rem_tok,
+                        remote_xfer_tokens=xfer_tok,
+                        layerwise=cfg.layerwise,
+                    )
+                    xfer_s = hw.transfer_time_s(xfer_tok, hw.transfer_bw_gbps)
+                    # S2-C4: Normalize sender NIC wait against max(xfer_s, compute_savings) and ignore
+                    # negligible NIC jitter (<15% of compute savings) so 10ms transfers on small 0.5B
+                    # models never block multi-second GPU prefill savings!
+                    compute_savings_s = max(0.01, pf_local - pf_mig)
+                    cand_cong = (
+                        cand_tx_wait / max(xfer_s, compute_savings_s)
+                        if cand_tx_wait >= 0.15 * compute_savings_s
+                        else 0.0
+                    )
                     mig_ok = should_migrate_hotspot(
                         best_remote_prefix=cand_blk,
                         local_prefix=loc_blk,
@@ -1270,17 +1295,9 @@ def _simulate_disaggregated(
                     )
                     if not mig_ok:
                         continue
-                    xfer_tok = max(0, cand_rem_tok - loc_tok)
-                    pf_mig = hw.prefill_with_kv_io_s(
-                        req.input_length,
-                        cand_rem_tok,
-                        remote_xfer_tokens=xfer_tok,
-                        layerwise=cfg.layerwise,
-                    )
                     if is_adaptive:
                         # Proposal C: exact causal arrival-to-completion time including live
                         # sender NIC queue (layer-0 streaming starts no earlier than cand_tx_wait)
-                        xfer_s = hw.transfer_time_s(xfer_tok, hw.transfer_bw_gbps)
                         pf_start_rel = max(q_wait, cand_tx_wait) if cfg.layerwise else max(q_wait, cand_tx_wait + xfer_s)
                         est_mig = max(pf_start_rel + pf_mig, cand_tx_wait + xfer_s)
                     else:

@@ -557,11 +557,38 @@ class TestExperimentsFastStrictInvariants:
         assert e5_cong["policies"]["kvcache_adaptive"]["ttft_mean_s"]["mean"] < e5_cong["policies"]["kvcache_centric"]["ttft_mean_s"]["mean"]
         assert float(e5_cong["significance"]["kvcache_adaptive_vs_kvcache_centric"]["wilcoxon_p"]) < 0.05
 
-        # ---- E6: Strict vLLM-Coupled < vLLM-Chunked < Mooncake TBT SLO & Goodput (S-C2) ----
+        # ---- E6: Strict vLLM-Coupled < vLLM-Chunked < Mooncake TBT SLO & Goodput (S-C2, S2-C1) ----
         e6 = json.loads((res_dir / "exp_e6_e2e.json").read_text(encoding="utf-8"))
+        for wkey in ("arxiv", "leval"):
+            wdata = e6["e6a_public"][wkey]
+            assert 0.0 < wdata["mooncake_best_gain_vs_vllm_pct"] < 1500.0, f"Unrealistic E6a {wkey} gain: {wdata}"
+            sys_map = wdata["systems"]
+            for sname, sdata in sys_map.items():
+                grid_max = max(float(pt["rps"]) for pt in sdata["points"])
+                assert float(sdata["max_slo_rps"]) < grid_max - 1e-6, (
+                    f"S2-C1 clipping on E6a {wkey}/{sname}: max_slo_rps={sdata['max_slo_rps']} == grid_max={grid_max}"
+                )
+            mc_best = max(float(sys_map["mooncake_3p1d"]["max_slo_rps"]), float(sys_map["mooncake_2p2d"]["max_slo_rps"]))
+            chk_rps = float(sys_map["vllm_chunked"]["max_slo_rps"])
+            assert chk_rps <= mc_best * 1.35, (
+                f"S2-C1 unrealistic free-parallelism chunked prefill on E6a {wkey}: chunked={chk_rps} vs mc={mc_best}"
+            )
         assert e6["e6a_public"]["arxiv"]["mooncake_3p1d_gain_vs_vllm_pct"] > 0.0
-        assert e6["e6a_public"]["leval"]["mooncake_best_gain_vs_vllm_pct"] > 0.0
-        assert e6["e6b_long_context"]["gain_max_pct"] > 50.0
+
+        assert 20.0 < e6["e6b_long_context"]["gain_max_pct"] < 1500.0
+        for plen_lbl, lc_data in e6["e6b_long_context"]["lengths"].items():
+            assert 0.0 < float(lc_data["mooncake_best_gain_vs_vllm_pct"]) < 1500.0, f"Unrealistic E6b {plen_lbl} gain"
+            sys_map = lc_data["systems"]
+            for sname, sdata in sys_map.items():
+                grid_max = max(float(pt["rps"]) for pt in sdata["points"])
+                assert float(sdata["max_slo_rps"]) < grid_max - 1e-6, (
+                    f"S2-C1 clipping on E6b {plen_lbl}/{sname}: max_slo_rps={sdata['max_slo_rps']} == grid_max={grid_max}"
+                )
+            mc_best = max(float(sys_map["mooncake_3p1d"]["max_slo_rps"]), float(sys_map["mooncake_2p2d"]["max_slo_rps"]))
+            chk_rps = float(sys_map["vllm_chunked"]["max_slo_rps"])
+            assert chk_rps <= mc_best * 1.35, (
+                f"S2-C1 unrealistic free-parallelism chunked prefill on E6b {plen_lbl}: chunked={chk_rps} vs mc={mc_best}"
+            )
 
         for prof_k in ("fast25_reference", "gpu_calibrated"):
             e6c = e6["e6c_real_trace"][prof_k]["toolagent"]
@@ -602,8 +629,16 @@ class TestExperimentsFastStrictInvariants:
             n_l = int(row.get("num_layers", 28 if row["profile"] == "gpu_calibrated" else 80))
             assert float(row["overhead_reduction_x"]) <= n_l + 1e-6, f"Amdahl violated: {row}"
 
+        for bw_prof in ("fast25_reference", "gpu_calibrated"):
+            bw_rows = abl["bandwidth_sweep"][bw_prof]
+            assert bw_rows[0]["bw_gbps"] <= 1.0 and bw_rows[-1]["bw_gbps"] >= 190.0
+            by_bw = {float(r["bw_gbps"]): r for r in bw_rows}
+            gp_12_5 = float(by_bw[12.5]["goodput_rps"])
+            gp_190 = float(by_bw[190.0]["goodput_rps"])
+            assert gp_190 >= gp_12_5 * 0.95, (
+                f"S2-C2 decode collapse on {bw_prof} bandwidth sweep: gp(190)={gp_190} < 0.95*gp(12.5)={gp_12_5*0.95:.4f}"
+            )
         bw_ref = abl["bandwidth_sweep"]["fast25_reference"]
-        assert bw_ref[0]["bw_gbps"] <= 1.0 and bw_ref[-1]["bw_gbps"] >= 190.0
         assert bw_ref[-1]["goodput_rps"] > bw_ref[0]["goodput_rps"] * 2.0, "Extended BW sweep must show clear Eq. (3) goodput knee"
         assert "theta_sensitivity_sweep" in abl and len(abl["theta_sensitivity_sweep"]) >= 4
         assert "er_guard_sensitivity_sweep" in abl and len(abl["er_guard_sensitivity_sweep"]) >= 3

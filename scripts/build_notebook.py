@@ -38,13 +38,13 @@ CELLS = [
 
 1. **Cell 0 — Tự nhận diện môi trường & chuẩn bị kho mã + trace FAST '25**: Tự phát hiện `COLAB` → `KAGGLE` → `LOCAL`, hỗ trợ mount Google Drive (tùy chọn `USE_DRIVE`), kiểm tra trạng thái sạch trước khi `git fetch`/`git pull --ff-only origin main` và xác minh 3 trace chính thức (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`).
 2. **Cell 1 — Kiểm tra & cài đặt gói bổ trợ**: Giữ nguyên bản PyTorch CUDA sẵn có của Colab/Kaggle; kiểm tra native BF16 (`SM >= 8.0`, không dùng emulation trên Turing); chỉ cài bổ sung `transformers`, `accelerate`, `scipy`, `seaborn`, `matplotlib`, `pandas` khi thiếu.
-3. **Cell 2 — Tầng 1 (`gpu_profiler.py`)**: Tự chọn tầng mô hình theo VRAM thực (`>= 18 GB`: `Qwen2.5-7B` + `3B` BF16; `8–17 GB`: `Qwen2.5-3B` FP16/BF16; `< 8 GB`: `Qwen2.5-0.5B` + `TinyLlama-1.1B` FP16), đo trực tiếp với PyTorch SDPA & `DynamicCache`:
+3. **Cell 2 — Tầng 1 (`gpu_profiler.py`)**: Tự chọn tầng mô hình & kiểu dữ liệu theo VRAM và phép đo GEMM thực (`>= 18 GB`: `Qwen2.5-7B` + `3B` BF16; `8–17 GB`: `Qwen2.5-3B` FP16/BF16; `< 8 GB`: `Qwen2.5-0.5B` tự chọn `FP32` SIMT trên SM 7.5 không Tensor Core như GTX 1650 hoặc `FP16` trên GPU có Tensor Core), đo trực tiếp với PyTorch SDPA & `DynamicCache`:
    - **E1**: Bất đối xứng Prefill/Decode & bề mặt Prefill theo tỉ lệ khớp tiền tố (Fig. 2).
-   - **E2**: Băng thông truyền KVCache GPU↔CPU Pinned/Pageable & chồng lấp từng tầng bằng CUDA Stream + event sync + chặn dưới định luật Amdahl (Fig. 7).
+   - **E2**: Băng thông truyền KVCache GPU↔CPU Pinned/Pageable & chồng lấp theo lớp bằng CUDA Stream + event sync + chặn dưới định luật Amdahl (Fig. 7).
    - **E3**: Nhiễu TBT thực tế giữa Coupled vs. Disaggregated vs. Chunked Prefill (cơ chế Fig. 13).
    - **E3b**: Tái chạy 100 yêu cầu liên tiếp không thiên lệch đầu tiên từ `conversation_trace.jsonl` qua Pinned CPU-DRAM KVCache Pool để hiệu chỉnh & đo sai số MAPE / P95 / $R^2$.
-4. **Cell 3 — Tầng 2 (`experiments.py --resume`)**: Chạy toàn bộ bộ thí nghiệm E4–E7 + Ablations trên 3 trace FAST '25 chính thức với cả hồ sơ hiệu chỉnh GPU thực và hồ sơ tham chiếu FAST '25 (hỗ trợ `--resume` khi Colab ngắt kết nối).
-5. **Cell 4 — Sinh 6 biểu đồ chuẩn học thuật 300 DPI (`plot_figures.py`)**.
+4. **Cell 3 — Tầng 2 (`experiments.py --resume`)**: Chạy toàn bộ bộ thí nghiệm E4–E7 + khảo sát cắt bỏ (Ablations, 8 seed Poisson + kiểm định theo từng yêu cầu) trên 3 trace FAST '25 chính thức với cả hồ sơ hiệu chỉnh GPU thực và hồ sơ tham chiếu FAST '25 (hỗ trợ `--resume` khi Colab ngắt kết nối).
+5. **Cell 4 — Sinh 9 biểu đồ chuẩn học thuật 300 DPI (`plot_figures.py` — 6 hình báo cáo + 3 hình slide)**.
 6. **Cell 5 — Bảng đối chiếu trực tiếp với bài báo gốc & đóng gói `mooncake_nhom09_results.zip`** để tải về/đồng bộ báo cáo IMRaD.
 """,
     ),
@@ -247,10 +247,15 @@ if HAS_CUDA:
         native_bf16 = props.major >= 8 and torch.cuda.is_bf16_supported(including_emulation=False)
     except TypeError:
         native_bf16 = props.major >= 8 and torch.cuda.is_bf16_supported()
+    dtype_hint = (
+        "bfloat16 (native SM>=8.0)"
+        if native_bf16
+        else "auto GEMM probe in Cell 2 (float16 on Tensor-Core T4/RTX vs float32 SIMT on non-Tensor-Core SM 7.5 GTX 1650)"
+    )
     print(
         f"GPU Device   : {props.name} (SM {props.major}.{props.minor}) "
         f"| VRAM: {props.total_memory / (1024**3):.2f} GB "
-        f"| Native BF16: {native_bf16} (dtype={'bfloat16' if native_bf16 else 'float16'})"
+        f"| Native BF16: {native_bf16} | dtype: {dtype_hint}"
     )
 else:
     print("WARNING: No CUDA GPU detected. Cell 2 will fall back to --dry-run mode.")
@@ -348,7 +353,7 @@ print("=" * 72)
     (
         "code",
         """# ============================================================================
-# Cell 3: Tier 2 Full 5-Seed FAST '25 Trace Simulation & Comparison Suite
+# Cell 3: Tier 2 Full 8-Seed FAST '25 Trace Simulation & Comparison Suite
 # ============================================================================
 import subprocess
 import sys
@@ -385,12 +390,12 @@ print(f"\\nTIER 2 COMPLETE in {(time.perf_counter() - t0) / 60:.2f} min")
     ),
     (
         "markdown",
-        "## Cell 4 — Sinh 6 biểu đồ chuẩn học thuật 300 DPI (`plot_figures.py`)",
+        "## Cell 4 — Sinh 9 biểu đồ chuẩn học thuật 300 DPI (`plot_figures.py` — 6 hình báo cáo + 3 hình slide)",
     ),
     (
         "code",
         """# ============================================================================
-# Cell 4: Generate & Display Publication Figures (300 DPI)
+# Cell 4: Generate & Display 9 Publication & Slide Figures (300 DPI)
 # ============================================================================
 import subprocess
 import sys

@@ -359,12 +359,23 @@ def _cuda_cleanup() -> None:
         torch.cuda.empty_cache()
 
 
+def _vram_usage_str() -> str:
+    if torch is None or not torch.cuda.is_available():
+        return "CPU"
+    alloc = torch.cuda.memory_allocated() / (1024**3)
+    resv = torch.cuda.memory_reserved() / (1024**3)
+    return f"alloc={alloc:.2f}GB, reserved={resv:.2f}GB"
+
+
 def _extract_kv_pairs(cache: Any) -> List[Tuple["torch.Tensor", "torch.Tensor"]]:
-    """Version-agnostic extraction of [(K, V), ...] per layer from HF DynamicCache."""
+    """Version-agnostic extraction of [(K, V), ...] per layer from HF DynamicCache.
+
+    Prioritizes Transformers 5.x (`cache.layers[i].keys/.values`), falling back to
+    Transformers 4.x (`cache.key_cache/.value_cache`) and generic iterable caches.
+    """
     if cache is None:
         return []
-    if hasattr(cache, "key_cache") and hasattr(cache, "value_cache") and len(cache.key_cache) > 0:
-        return [(k, v) for k, v in zip(cache.key_cache, cache.value_cache)]
+    # Transformers 5.x native DynamicCache API
     if hasattr(cache, "layers") and len(cache.layers) > 0:
         pairs = []
         for layer in cache.layers:
@@ -374,10 +385,10 @@ def _extract_kv_pairs(cache: Any) -> List[Tuple["torch.Tensor", "torch.Tensor"]]
                 pairs.append((k, v))
         if pairs:
             return pairs
-    if hasattr(cache, "to_legacy_cache"):
-        legacy = cache.to_legacy_cache()
-        if legacy:
-            return [(k, v) for k, v in legacy]
+    # Transformers 4.x DynamicCache fallback
+    if hasattr(cache, "key_cache") and hasattr(cache, "value_cache") and len(cache.key_cache) > 0:
+        return [(k, v) for k, v in zip(cache.key_cache, cache.value_cache)]
+    # Generic tuple/iterable fallback
     return [(pair[0], pair[1]) for pair in cache]
 
 
@@ -406,6 +417,17 @@ def _get_forward_extra_kwargs(model: Any) -> Tuple[Dict[str, Any], bool]:
     except Exception:
         pass
     return extra, has_cache_pos
+
+
+def _fwd_kwargs(
+    extra_kw: Dict[str, Any],
+    has_cache_pos: bool,
+    cache_pos: Optional["torch.Tensor"] = None,
+) -> Dict[str, Any]:
+    kw = dict(extra_kw)
+    if has_cache_pos and cache_pos is not None:
+        kw["cache_position"] = cache_pos
+    return kw
 
 
 def _time_cuda_op(fn, warmup: int = 2, repeats: int = 4) -> List[float]:
@@ -503,34 +525,7 @@ def _select_models(models_arg: str, vram_gb: float) -> Tuple[str, List[str]]:
     return MODEL_3B, [MODEL_3B]
 
 
-def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, Any]]:
-    from transformers import AutoModelForCausalLM
-
-    assert torch is not None
-    dtype = torch.bfloat16 if bf16_supported else torch.float16
-    print(f"[GPU Profiler] Loading {model_id} ({dtype}, attn=sdpa)...", flush=True)
-    t0 = time.perf_counter()
-
-    load_kwargs: Dict[str, Any] = {
-        "attn_implementation": "sdpa",
-        "low_cpu_mem_usage": True,
-    }
-    try:
-        sig = inspect.signature(AutoModelForCausalLM.from_pretrained)
-        if "dtype" in sig.parameters:
-            load_kwargs["dtype"] = dtype
-        else:
-            load_kwargs["torch_dtype"] = dtype
-    except Exception:
-        load_kwargs["torch_dtype"] = dtype
-
-    model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
-    model = model.to("cuda")
-    model.eval()
-    torch.cuda.synchronize()
-    dt = time.perf_counter() - t0
-
-    cfg = model.config
+def _model_cfg_from_hf_config(model_id: str, cfg: Any, dtype: Any, load_seconds: float = 0.0) -> Dict[str, Any]:
     n_layers = int(cfg.num_hidden_layers)
     n_heads = int(cfg.num_attention_heads)
     n_kv = int(getattr(cfg, "num_key_value_heads", n_heads))
@@ -538,8 +533,7 @@ def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, 
     head_dim = int(getattr(cfg, "head_dim", hidden // n_heads))
     elem_bytes = 2
     bpt = kv_bytes_per_token(n_layers, n_kv, head_dim, elem_bytes)
-
-    model_cfg = {
+    return {
         "model_id": model_id,
         "dtype": str(dtype).replace("torch.", ""),
         "num_hidden_layers": n_layers,
@@ -551,11 +545,61 @@ def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, 
         "kv_bytes_per_token": bpt,
         "block_size_tokens": BLOCK_SIZE_TOKENS,
         "bytes_per_512_block": bpt * BLOCK_SIZE_TOKENS,
-        "load_seconds": round(dt, 2),
+        "load_seconds": round(load_seconds, 2),
     }
+
+
+def _load_model_config_only(model_id: str, bf16_supported: bool) -> Dict[str, Any]:
+    """Fetch tiny config.json (0 VRAM) so E2a transfer runs on a 100% empty GPU."""
+    from transformers import AutoConfig
+
+    assert torch is not None
+    dtype = torch.bfloat16 if bf16_supported else torch.float16
+    cfg = AutoConfig.from_pretrained(model_id)
+    return _model_cfg_from_hf_config(model_id, cfg, dtype, load_seconds=0.0)
+
+
+def _load_hf_model(model_id: str, bf16_supported: bool) -> Tuple[Any, Dict[str, Any]]:
+    import transformers
+    from transformers import AutoModelForCausalLM
+
+    assert torch is not None
+    dtype = torch.bfloat16 if bf16_supported else torch.float16
+    print(f"[GPU Profiler] Loading {model_id} ({dtype}, attn=sdpa)...", flush=True)
+    t0 = time.perf_counter()
+
+    base_kwargs: Dict[str, Any] = {
+        "attn_implementation": "sdpa",
+        "low_cpu_mem_usage": True,
+    }
+    try:
+        tf_major = int(transformers.__version__.split(".")[0])
+    except Exception:
+        tf_major = 4
+
+    # Transformers 5.x prefers `dtype=`; 4.x uses `torch_dtype=` (from_pretrained uses **kwargs)
+    if tf_major >= 5:
+        try:
+            model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, **base_kwargs)
+        except TypeError:
+            model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype, **base_kwargs)
+    else:
+        try:
+            model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype, **base_kwargs)
+        except TypeError:
+            model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, **base_kwargs)
+
+    model = model.to("cuda")
+    model.eval()
+    torch.cuda.synchronize()
+    dt = time.perf_counter() - t0
+
+    model_cfg = _model_cfg_from_hf_config(model_id, model.config, dtype, load_seconds=dt)
+    bpt = model_cfg["kv_bytes_per_token"]
     print(
-        f"  Loaded in {dt:.1f}s | L={n_layers}, H_kv={n_kv}, d_head={head_dim} "
-        f"| KV={bpt/1024:.1f} KiB/tok ({bpt*BLOCK_SIZE_TOKENS/(1024**2):.1f} MiB/512-blk)",
+        f"  Loaded in {dt:.1f}s | L={model_cfg['num_hidden_layers']}, H_kv={model_cfg['num_key_value_heads']}, "
+        f"d_head={model_cfg['head_dim']} | KV={bpt/1024:.1f} KiB/tok ({bpt*BLOCK_SIZE_TOKENS/(1024**2):.1f} MiB/512-blk) "
+        f"| VRAM: {_vram_usage_str()}",
         flush=True,
     )
     return model, model_cfg
@@ -639,6 +683,7 @@ def _run_e1_gpu(
                         cache_pos = torch.arange(p, L, device=device, dtype=torch.long)
 
                         # Warmup
+                        step_kw = _fwd_kwargs(extra_kw, has_cache_pos, cache_pos)
                         for _ in range(1):
                             dc = _build_dynamic_cache(prefix_pairs, clone=True)
                             out = model(
@@ -646,9 +691,8 @@ def _run_e1_gpu(
                                 attention_mask=attn_full,
                                 position_ids=pos_ids,
                                 past_key_values=dc,
-                                cache_position=cache_pos,
                                 use_cache=True,
-                                **extra_kw,
+                                **step_kw,
                             )
                             del out, dc
                         torch.cuda.synchronize()
@@ -665,9 +709,8 @@ def _run_e1_gpu(
                                 attention_mask=attn_full,
                                 position_ids=pos_ids,
                                 past_key_values=dc,
-                                cache_position=cache_pos,
                                 use_cache=True,
-                                **extra_kw,
+                                **step_kw,
                             )
                             e_evt.record()
                             torch.cuda.synchronize()
@@ -689,7 +732,7 @@ def _run_e1_gpu(
                     }
                     e1_prefill.append(rec)
                     print(
-                        f"  Prefill L={L:5d} hit={r:4.2f} (suffix={suffix_len:5d}): "
+                        f"  [E1 Prefill] L={L:5d} hit={r:4.2f} (suffix={suffix_len:5d}): "
                         f"{st['mean_ms']:7.2f} ± {st['std_ms']:5.2f} ms ({rec['effective_tok_s']:,.0f} eff tok/s)",
                         flush=True,
                     )
@@ -803,15 +846,15 @@ def _run_e1_gpu(
                         attn = torch.ones((B, cur_len + 1), device=device, dtype=torch.long)
                         pos = torch.full((B, 1), cur_len, device=device, dtype=torch.long)
                         cpos = torch.tensor([cur_len], device=device, dtype=torch.long)
+                        dec_kw = _fwd_kwargs(extra_kw, has_cache_pos, cpos)
                         if step_idx < n_warmup:
                             out = model(
                                 input_ids=next_tok,
                                 attention_mask=attn,
                                 position_ids=pos,
                                 past_key_values=dc,
-                                cache_position=cpos,
                                 use_cache=True,
-                                **extra_kw,
+                                **dec_kw,
                             )
                             del out
                         else:
@@ -823,9 +866,8 @@ def _run_e1_gpu(
                                 attention_mask=attn,
                                 position_ids=pos,
                                 past_key_values=dc,
-                                cache_position=cpos,
                                 use_cache=True,
-                                **extra_kw,
+                                **dec_kw,
                             )
                             e_evt.record()
                             torch.cuda.synchronize()
@@ -845,7 +887,7 @@ def _run_e1_gpu(
                     }
                     e1_decode.append(rec)
                     print(
-                        f"  Decode L={L_ctx:4d} B={B:2d}: {st['mean_ms']:6.2f} ± {st['std_ms']:4.2f} ms/tok "
+                        f"  [E1 Decode] L={L_ctx:5d} B={B:2d}: {st['mean_ms']:6.2f} ± {st['std_ms']:4.2f} ms/tok "
                         f"({thr:7.1f} tok/s)",
                         flush=True,
                     )
@@ -1169,7 +1211,7 @@ def _run_e3_interference_gpu(
     device = "cuda"
     dtype = torch.bfloat16 if model_cfg["dtype"] == "bfloat16" else torch.float16
     vocab = min(32000, model_cfg["vocab_size"])
-    extra_kw, _ = _get_forward_extra_kwargs(model)
+    extra_kw, has_cache_pos = _get_forward_extra_kwargs(model)
 
     B = 8
     L_ctx = 2048
@@ -1205,6 +1247,17 @@ def _run_e3_interference_gpu(
 
         next_tok = torch.randint(100, vocab, (B, 1), device=device, generator=g, dtype=torch.long)
 
+        def _decode_step(dc_obj, cur_idx):
+            cpos = torch.tensor([cur_idx], device=device, dtype=torch.long)
+            return model(
+                input_ids=next_tok,
+                attention_mask=torch.ones((B, cur_idx + 1), device=device, dtype=torch.long),
+                position_ids=torch.full((B, 1), cur_idx, device=device, dtype=torch.long),
+                past_key_values=dc_obj,
+                use_cache=True,
+                **_fwd_kwargs(extra_kw, has_cache_pos, cpos),
+            )
+
         # 1) Disaggregated: uninterrupted decode + async H2D KV transfer on separate CUDA stream
         copy_stream = torch.cuda.Stream()
         kv_shape = (n_layers, 2, 1, n_kv, 2048, head_dim)
@@ -1214,16 +1267,7 @@ def _run_e3_interference_gpu(
         dc = _make_decode_cache()
         # Warmup 3 steps
         for w in range(3):
-            cur = L_ctx + w
-            out = model(
-                input_ids=next_tok,
-                attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                past_key_values=dc,
-                cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                use_cache=True,
-                **extra_kw,
-            )
+            out = _decode_step(dc, L_ctx + w)
             del out
         torch.cuda.synchronize()
 
@@ -1236,15 +1280,7 @@ def _run_e3_interference_gpu(
                 with torch.cuda.stream(copy_stream):
                     gpu_kv.copy_(cpu_kv, non_blocking=True)
             s_evt.record()
-            out = model(
-                input_ids=next_tok,
-                attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                past_key_values=dc,
-                cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                use_cache=True,
-                **extra_kw,
-            )
+            out = _decode_step(dc, cur)
             e_evt.record()
             torch.cuda.synchronize()
             disagg_tbts.append(round(float(s_evt.elapsed_time(e_evt)), 4))
@@ -1261,7 +1297,7 @@ def _run_e3_interference_gpu(
             "oom": False,
         }
         print(
-            f"  Disaggregated       : P50={st_dis['p50_ms']:6.2f}ms | P99={st_dis['p99_ms']:6.2f}ms | max={st_dis['max_ms']:6.2f}ms",
+            f"  [E3 Interference] Disaggregated       : P50={st_dis['p50_ms']:6.2f}ms | P99={st_dis['p99_ms']:6.2f}ms | max={st_dis['max_ms']:6.2f}ms",
             flush=True,
         )
 
@@ -1273,16 +1309,7 @@ def _run_e3_interference_gpu(
                 inj_attn = torch.ones((1, L_inj), device=device, dtype=torch.long)
                 dc = _make_decode_cache()
                 for w in range(3):
-                    cur = L_ctx + w
-                    out = model(
-                        input_ids=next_tok,
-                        attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                        position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                        past_key_values=dc,
-                        cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                        use_cache=True,
-                        **extra_kw,
-                    )
+                    out = _decode_step(dc, L_ctx + w)
                     del out
                 torch.cuda.synchronize()
 
@@ -1295,15 +1322,7 @@ def _run_e3_interference_gpu(
                     if s in inject_steps:
                         pf_out = model(input_ids=inj_ids, attention_mask=inj_attn, use_cache=True, **extra_kw)
                         del pf_out
-                    out = model(
-                        input_ids=next_tok,
-                        attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                        position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                        past_key_values=dc,
-                        cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                        use_cache=True,
-                        **extra_kw,
-                    )
+                    out = _decode_step(dc, cur)
                     e_evt.record()
                     torch.cuda.synchronize()
                     tbts.append(round(float(s_evt.elapsed_time(e_evt)), 4))
@@ -1320,14 +1339,14 @@ def _run_e3_interference_gpu(
                     "oom": False,
                 }
                 print(
-                    f"  Coupled (L={L_inj:4d})   : P50={st['p50_ms']:6.2f}ms | P99={st['p99_ms']:7.2f}ms "
+                    f"  [E3 Interference] Coupled (L={L_inj:4d})   : P50={st['p50_ms']:6.2f}ms | P99={st['p99_ms']:7.2f}ms "
                     f"({ratio:.2f}x) | max={st['max_ms']:7.2f}ms",
                     flush=True,
                 )
             except Exception as exc:
                 if not _is_oom_error(exc):
                     raise
-                print(f"  [OOM] {mode_key} -> skipping", flush=True)
+                print(f"  [E3 OOM] {mode_key} -> skipping", flush=True)
                 _cuda_cleanup()
                 modes[mode_key] = {
                     **summarize_samples([]),
@@ -1343,16 +1362,7 @@ def _run_e3_interference_gpu(
             chunk_ids = torch.randint(100, vocab, (1, chunk_sz * n_chunks), device=device, generator=g, dtype=torch.long)
             dc = _make_decode_cache()
             for w in range(3):
-                cur = L_ctx + w
-                out = model(
-                    input_ids=next_tok,
-                    attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                    position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                    past_key_values=dc,
-                    cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                    use_cache=True,
-                    **extra_kw,
-                )
+                out = _decode_step(dc, L_ctx + w)
                 del out
             torch.cuda.synchronize()
 
@@ -1371,28 +1381,20 @@ def _run_e3_interference_gpu(
                 s_evt.record()
                 if pf_cache is not None and pf_pos < chunk_sz * n_chunks:
                     c_end = pf_pos + chunk_sz
+                    cpos_ch = torch.arange(pf_pos, c_end, device=device, dtype=torch.long)
                     pf_out = model(
                         input_ids=chunk_ids[:, pf_pos:c_end],
                         attention_mask=torch.ones((1, c_end), device=device, dtype=torch.long),
-                        position_ids=torch.arange(pf_pos, c_end, device=device, dtype=torch.long).unsqueeze(0),
+                        position_ids=cpos_ch.unsqueeze(0),
                         past_key_values=pf_cache,
-                        cache_position=torch.arange(pf_pos, c_end, device=device, dtype=torch.long),
                         use_cache=True,
-                        **extra_kw,
+                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos_ch),
                     )
                     del pf_out
                     pf_pos = c_end
                     if pf_pos >= chunk_sz * n_chunks:
                         pf_cache = None
-                out = model(
-                    input_ids=next_tok,
-                    attention_mask=torch.ones((B, cur + 1), device=device, dtype=torch.long),
-                    position_ids=torch.full((B, 1), cur, device=device, dtype=torch.long),
-                    past_key_values=dc,
-                    cache_position=torch.tensor([cur], device=device, dtype=torch.long),
-                    use_cache=True,
-                    **extra_kw,
-                )
+                out = _decode_step(dc, cur)
                 e_evt.record()
                 torch.cuda.synchronize()
                 tbts_ch.append(round(float(s_evt.elapsed_time(e_evt)), 4))
@@ -1409,7 +1411,7 @@ def _run_e3_interference_gpu(
                 "oom": False,
             }
             print(
-                f"  Coupled Chunked-512 : P50={st_ch['p50_ms']:6.2f}ms | P99={st_ch['p99_ms']:7.2f}ms "
+                f"  [E3 Interference] Coupled Chunked-512 : P50={st_ch['p50_ms']:6.2f}ms | P99={st_ch['p99_ms']:7.2f}ms "
                 f"({ratio_ch:.2f}x) | max={st_ch['max_ms']:7.2f}ms",
                 flush=True,
             )
@@ -1455,7 +1457,7 @@ def _run_e3b_calibration_replay_gpu(
     vocab = min(32000, model_cfg["vocab_size"])
     bpt = model_cfg["kv_bytes_per_token"]
     bpb = model_cfg["bytes_per_512_block"]
-    extra_kw, _ = _get_forward_extra_kwargs(model)
+    extra_kw, has_cache_pos = _get_forward_extra_kwargs(model)
 
     if vram_gb >= 60.0:
         max_replay_len = 16384
@@ -1551,28 +1553,35 @@ def _run_e3b_calibration_replay_gpu(
                 real_xfer_ms = float(s_x.elapsed_time(e_x))
                 del gpu_blocks, cat_kv, pairs
 
-            # 2) Measure REAL GPU suffix prefill
+            # 2) Measure REAL GPU suffix prefill (with OOM guard per request)
             attn = torch.ones((1, L), device=device, dtype=torch.long)
-            s_p = torch.cuda.Event(enable_timing=True)
-            e_p = torch.cuda.Event(enable_timing=True)
-            s_p.record()
-            if dc is None:
-                out = model(input_ids=suffix_ids, attention_mask=attn, use_cache=True, **extra_kw)
-            else:
-                pos_ids = torch.arange(p, L, device=device, dtype=torch.long).unsqueeze(0)
-                cpos = torch.arange(p, L, device=device, dtype=torch.long)
-                out = model(
-                    input_ids=suffix_ids,
-                    attention_mask=attn,
-                    position_ids=pos_ids,
-                    past_key_values=dc,
-                    cache_position=cpos,
-                    use_cache=True,
-                    **extra_kw,
-                )
-            e_p.record()
-            torch.cuda.synchronize()
-            real_prefill_ms = float(s_p.elapsed_time(e_p))
+            try:
+                s_p = torch.cuda.Event(enable_timing=True)
+                e_p = torch.cuda.Event(enable_timing=True)
+                s_p.record()
+                if dc is None:
+                    out = model(input_ids=suffix_ids, attention_mask=attn, use_cache=True, **extra_kw)
+                else:
+                    pos_ids = torch.arange(p, L, device=device, dtype=torch.long).unsqueeze(0)
+                    cpos = torch.arange(p, L, device=device, dtype=torch.long)
+                    out = model(
+                        input_ids=suffix_ids,
+                        attention_mask=attn,
+                        position_ids=pos_ids,
+                        past_key_values=dc,
+                        use_cache=True,
+                        **_fwd_kwargs(extra_kw, has_cache_pos, cpos),
+                    )
+                e_p.record()
+                torch.cuda.synchronize()
+                real_prefill_ms = float(s_p.elapsed_time(e_p))
+            except Exception as exc:
+                if not _is_oom_error(exc):
+                    raise
+                print(f"  [E3b OOM] req {req_idx} (L={L}, p={p}) -> skipping request", flush=True)
+                del dc, full_ids, suffix_ids, attn
+                _cuda_cleanup()
+                continue
 
             # 3) Store newly computed full 512-token blocks into Pinned CPU-DRAM pool (outside TTFT)
             new_pairs = _extract_kv_pairs(out.past_key_values)
@@ -1620,9 +1629,9 @@ def _run_e3b_calibration_replay_gpu(
                     "abs_pct_err": round(abs_pct_err, 3),
                 }
             )
-            if (req_idx + 1) % 25 == 0:
+            if (req_idx + 1) % 10 == 0 or (req_idx + 1) == len(slice_reqs):
                 print(
-                    f"  Replay {req_idx+1:3d}/{len(slice_reqs)}: L={L:4d} p={p:4d} "
+                    f"  [E3b Replay] {req_idx+1:3d}/{len(slice_reqs)}: L={L:4d} p={p:4d} "
                     f"real={real_ttft_ms:6.1f}ms pred={pred_ttft_ms:6.1f}ms (err={abs_pct_err:4.1f}%)",
                     flush=True,
                 )
@@ -2041,17 +2050,24 @@ def run_gpu_profiler(
         )
 
     models_out: Dict[str, Any] = {}
-    e2_transfer = None
+    e2_transfer = _ckpt_load("e2_transfer")
     e2_layerwise = None
     e3_interference = None
     e3_cal = None
+
+    # Run E2a transfer FIRST on a 100% empty GPU so L4 22 GB has full VRAM headroom
+    if e2_transfer is None:
+        primary_cfg_only = _load_model_config_only(primary_id, meta["bf16_supported"])
+        e2_transfer = _run_e2_transfer_gpu(primary_cfg_only, repeats=max(5, repeats))
+        _ckpt_save("e2_transfer", e2_transfer)
+        _cuda_cleanup()
+        print(f"  [E2a Transfer] Done | VRAM after cleanup: {_vram_usage_str()}", flush=True)
 
     for mid in model_ids:
         safe_name = mid.replace("/", "__")
         is_primary = mid == primary_id
 
         cached_m = _ckpt_load(f"e1_{safe_name}")
-        cached_e2t = _ckpt_load("e2_transfer") if is_primary else None
         cached_e2l = _ckpt_load("e2_layerwise") if is_primary else None
         cached_e3i = _ckpt_load("e3_interference") if is_primary else None
         cached_e3c = _ckpt_load("e3_calibration_replay") if is_primary else None
@@ -2072,25 +2088,22 @@ def run_gpu_profiler(
                 "fitted_params": m_fit,
             }
             _ckpt_save(f"e1_{safe_name}", models_out[mid])
+            _cuda_cleanup()
         else:
             models_out[mid] = cached_m
 
         if is_primary:
-            if cached_e2t is None:
-                e2_transfer = _run_e2_transfer_gpu(mcfg, repeats=max(5, repeats))
-                _ckpt_save("e2_transfer", e2_transfer)
-            else:
-                e2_transfer = cached_e2t
-
             if cached_e2l is None:
                 e2_layerwise = _run_e2_layerwise_gpu(model, mcfg, vram_gb=meta["gpu_vram_gb"], repeats=repeats, seed=seed)
                 _ckpt_save("e2_layerwise", e2_layerwise)
+                _cuda_cleanup()
             else:
                 e2_layerwise = cached_e2l
 
             if cached_e3i is None:
                 e3_interference = _run_e3_interference_gpu(model, mcfg, seed=seed)
                 _ckpt_save("e3_interference", e3_interference)
+                _cuda_cleanup()
             else:
                 e3_interference = cached_e3i
 
@@ -2109,12 +2122,14 @@ def run_gpu_profiler(
                     n_requests=100,
                 )
                 _ckpt_save("e3_calibration_replay", e3_cal)
+                _cuda_cleanup()
             else:
                 e3_cal = cached_e3c
 
         if model is not None:
             del model
             _cuda_cleanup()
+            print(f"[GPU Profiler] Unloaded {mid} | VRAM: {_vram_usage_str()}", flush=True)
 
     pf_fit = models_out[primary_id]["fitted_params"]
     combined_fitted = {

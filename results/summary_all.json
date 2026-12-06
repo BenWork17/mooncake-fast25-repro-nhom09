@@ -1,7 +1,7 @@
 {
-  "generated_at_utc": "2026-12-06T19:28:29Z",
+  "generated_at_utc": "2026-12-06T20:12:51Z",
   "fast_mode": false,
-  "elapsed_seconds": 262.56,
+  "elapsed_seconds": 281.43,
   "seeds": [
     42,
     101,
@@ -44,32 +44,32 @@
       "load_balancing": 1.97471,
       "cache_aware": 1.06842,
       "kvcache_centric": 0.89201,
-      "kvcache_adaptive": 0.89221
+      "kvcache_adaptive": 0.89187
     },
     "e5_gpu_ttft_mean_s": {
       "random": 501.65438,
       "load_balancing": 41.74512,
       "cache_aware": 18.04944,
       "kvcache_centric": 14.65231,
-      "kvcache_adaptive": 14.06079
+      "kvcache_adaptive": 14.6523
     },
     "e5_congested_ttft_mean_s": {
       "random": 30.75326,
       "load_balancing": 4.82283,
       "cache_aware": 1.50855,
       "kvcache_centric": 1.39774,
-      "kvcache_adaptive": 1.38081
+      "kvcache_adaptive": 1.37141
     },
     "e6a_arxiv_gain_pct": 147.35,
-    "e6a_leval_gain_pct": 360.32,
+    "e6a_leval_gain_pct": 1056.84,
     "e6b_long_context_gain_range_pct": [
       55.74,
-      654.27
+      135.02
     ],
     "e6c_ref_toolagent_goodput_gain_pct": 78.75,
     "e6c_gpu_toolagent_goodput_gain_pct": 33.57,
-    "e7_ref_2x_pred_vs_base_rej_pct": -8.73,
-    "e7_ref_2x_wasted_prefill_saved_pct": 60.75,
+    "e7_ref_2x_pred_vs_base_rej_pct": -8.02,
+    "e7_ref_2x_wasted_prefill_saved_pct": 64.79,
     "all_directional_matches": true
   },
   "output_files": [

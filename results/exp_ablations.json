@@ -1,0 +1,680 @@
+{
+  "experiment": "Ablations_pd_bw_layerwise_theta_erguard",
+  "fast_mode": false,
+  "pd_ratio_sweep": {
+    "toolagent": [
+      {
+        "ratio": "1P+7D",
+        "n_prefill": 1,
+        "n_decode": 7,
+        "goodput_rps": 0.01717,
+        "goodput_ci95": 0.025,
+        "ttft_p90_s": 2500.0656,
+        "tbt_p90_s": 0.03827,
+        "both_slo_pct": 0.42
+      },
+      {
+        "ratio": "2P+6D",
+        "n_prefill": 2,
+        "n_decode": 6,
+        "goodput_rps": 0.12084,
+        "goodput_ci95": 0.176,
+        "ttft_p90_s": 447.8243,
+        "tbt_p90_s": 0.05176,
+        "both_slo_pct": 2.93
+      },
+      {
+        "ratio": "3P+5D",
+        "n_prefill": 3,
+        "n_decode": 5,
+        "goodput_rps": 4.01596,
+        "goodput_ci95": 0.26613,
+        "ttft_p90_s": 21.6812,
+        "tbt_p90_s": 0.07139,
+        "both_slo_pct": 97.48
+      },
+      {
+        "ratio": "4P+4D",
+        "n_prefill": 4,
+        "n_decode": 4,
+        "goodput_rps": 4.04068,
+        "goodput_ci95": 0.26272,
+        "ttft_p90_s": 5.1674,
+        "tbt_p90_s": 0.08916,
+        "both_slo_pct": 98.08
+      },
+      {
+        "ratio": "5P+3D",
+        "n_prefill": 5,
+        "n_decode": 3,
+        "goodput_rps": 0.51976,
+        "goodput_ci95": 0.37839,
+        "ttft_p90_s": 2.7766,
+        "tbt_p90_s": 0.16148,
+        "both_slo_pct": 12.62
+      },
+      {
+        "ratio": "6P+2D",
+        "n_prefill": 6,
+        "n_decode": 2,
+        "goodput_rps": 0.0515,
+        "goodput_ci95": 0.075,
+        "ttft_p90_s": 2.1074,
+        "tbt_p90_s": 1.08172,
+        "both_slo_pct": 1.25
+      },
+      {
+        "ratio": "7P+1D",
+        "n_prefill": 7,
+        "n_decode": 1,
+        "goodput_rps": 0.00961,
+        "goodput_ci95": 0.014,
+        "ttft_p90_s": 1.815,
+        "tbt_p90_s": 5.83868,
+        "both_slo_pct": 0.23
+      }
+    ],
+    "conversation": [
+      {
+        "ratio": "1P+7D",
+        "n_prefill": 1,
+        "n_decode": 7,
+        "goodput_rps": 0.00627,
+        "goodput_ci95": 0.00937,
+        "ttft_p90_s": 5450.8147,
+        "tbt_p90_s": 0.03771,
+        "both_slo_pct": 0.25
+      },
+      {
+        "ratio": "2P+6D",
+        "n_prefill": 2,
+        "n_decode": 6,
+        "goodput_rps": 0.03425,
+        "goodput_ci95": 0.05125,
+        "ttft_p90_s": 1333.187,
+        "tbt_p90_s": 0.04929,
+        "both_slo_pct": 1.37
+      },
+      {
+        "ratio": "3P+5D",
+        "n_prefill": 3,
+        "n_decode": 5,
+        "goodput_rps": 0.07561,
+        "goodput_ci95": 0.10217,
+        "ttft_p90_s": 98.2278,
+        "tbt_p90_s": 0.08033,
+        "both_slo_pct": 3.02
+      },
+      {
+        "ratio": "4P+4D",
+        "n_prefill": 4,
+        "n_decode": 4,
+        "goodput_rps": 2.08032,
+        "goodput_ci95": 0.1966,
+        "ttft_p90_s": 8.6563,
+        "tbt_p90_s": 0.10397,
+        "both_slo_pct": 83.0
+      },
+      {
+        "ratio": "5P+3D",
+        "n_prefill": 5,
+        "n_decode": 3,
+        "goodput_rps": 0.07686,
+        "goodput_ci95": 0.10785,
+        "ttft_p90_s": 4.1032,
+        "tbt_p90_s": 0.26589,
+        "both_slo_pct": 3.07
+      },
+      {
+        "ratio": "6P+2D",
+        "n_prefill": 6,
+        "n_decode": 2,
+        "goodput_rps": 0.01295,
+        "goodput_ci95": 0.01937,
+        "ttft_p90_s": 3.1491,
+        "tbt_p90_s": 2.46947,
+        "both_slo_pct": 0.52
+      },
+      {
+        "ratio": "7P+1D",
+        "n_prefill": 7,
+        "n_decode": 1,
+        "goodput_rps": 0.00334,
+        "goodput_ci95": 0.005,
+        "ttft_p90_s": 2.8532,
+        "tbt_p90_s": 10.43391,
+        "both_slo_pct": 0.13
+      }
+    ]
+  },
+  "bandwidth_sweep": {
+    "fast25_reference": [
+      {
+        "bw_gbps": 1.0,
+        "ttft_mean_s": 904.6735,
+        "ttft_p90_s": 1607.1982,
+        "ttft_slo_pct": 1.58,
+        "goodput_rps": 0.1758
+      },
+      {
+        "bw_gbps": 2.5,
+        "ttft_mean_s": 231.4361,
+        "ttft_p90_s": 407.606,
+        "ttft_slo_pct": 6.82,
+        "goodput_rps": 0.757
+      },
+      {
+        "bw_gbps": 5.0,
+        "ttft_mean_s": 82.3414,
+        "ttft_p90_s": 132.9787,
+        "ttft_slo_pct": 13.07,
+        "goodput_rps": 1.4511
+      },
+      {
+        "bw_gbps": 12.5,
+        "ttft_mean_s": 11.4495,
+        "ttft_p90_s": 20.8864,
+        "ttft_slo_pct": 99.67,
+        "goodput_rps": 4.0811
+      },
+      {
+        "bw_gbps": 25.0,
+        "ttft_mean_s": 4.4755,
+        "ttft_p90_s": 12.0682,
+        "ttft_slo_pct": 99.9,
+        "goodput_rps": 2.0119
+      },
+      {
+        "bw_gbps": 50.0,
+        "ttft_mean_s": 3.2655,
+        "ttft_p90_s": 9.306,
+        "ttft_slo_pct": 99.97,
+        "goodput_rps": 1.7935
+      },
+      {
+        "bw_gbps": 87.0,
+        "ttft_mean_s": 2.956,
+        "ttft_p90_s": 8.3673,
+        "ttft_slo_pct": 99.97,
+        "goodput_rps": 1.7676
+      },
+      {
+        "bw_gbps": 190.0,
+        "ttft_mean_s": 2.7843,
+        "ttft_p90_s": 7.9205,
+        "ttft_slo_pct": 99.97,
+        "goodput_rps": 1.7472
+      }
+    ],
+    "gpu_calibrated": [
+      {
+        "bw_gbps": 1.0,
+        "ttft_mean_s": 528.0354,
+        "ttft_p90_s": 683.1892,
+        "ttft_slo_pct": 5.83,
+        "goodput_rps": 0.0513
+      },
+      {
+        "bw_gbps": 2.5,
+        "ttft_mean_s": 523.6807,
+        "ttft_p90_s": 679.4637,
+        "ttft_slo_pct": 5.83,
+        "goodput_rps": 0.0513
+      },
+      {
+        "bw_gbps": 5.0,
+        "ttft_mean_s": 526.0018,
+        "ttft_p90_s": 679.1877,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      },
+      {
+        "bw_gbps": 12.5,
+        "ttft_mean_s": 516.1342,
+        "ttft_p90_s": 673.9764,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      },
+      {
+        "bw_gbps": 25.0,
+        "ttft_mean_s": 513.5772,
+        "ttft_p90_s": 674.7559,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      },
+      {
+        "bw_gbps": 50.0,
+        "ttft_mean_s": 520.6275,
+        "ttft_p90_s": 676.2507,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      },
+      {
+        "bw_gbps": 87.0,
+        "ttft_mean_s": 520.6108,
+        "ttft_p90_s": 679.152,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      },
+      {
+        "bw_gbps": 190.0,
+        "ttft_mean_s": 516.5462,
+        "ttft_p90_s": 675.9074,
+        "ttft_slo_pct": 5.85,
+        "goodput_rps": 0.0515
+      }
+    ]
+  },
+  "layerwise_vs_serialized": [
+    {
+      "profile": "fast25_reference",
+      "num_layers": 80,
+      "seq_len": 8000,
+      "prefill_compute_s": 0.8516,
+      "serialized_overhead_s": 0.041,
+      "layerwise_overhead_s": 0.0108,
+      "overhead_reduction_x": 3.81
+    },
+    {
+      "profile": "fast25_reference",
+      "num_layers": 80,
+      "seq_len": 16000,
+      "prefill_compute_s": 1.8324,
+      "serialized_overhead_s": 0.0819,
+      "layerwise_overhead_s": 0.0215,
+      "overhead_reduction_x": 3.81
+    },
+    {
+      "profile": "fast25_reference",
+      "num_layers": 80,
+      "seq_len": 32000,
+      "prefill_compute_s": 4.2356,
+      "serialized_overhead_s": 0.1638,
+      "layerwise_overhead_s": 0.032,
+      "overhead_reduction_x": 5.11
+    },
+    {
+      "profile": "fast25_reference",
+      "num_layers": 80,
+      "seq_len": 64000,
+      "prefill_compute_s": 10.8084,
+      "serialized_overhead_s": 0.3277,
+      "layerwise_overhead_s": 0.0341,
+      "overhead_reduction_x": 9.61
+    },
+    {
+      "profile": "fast25_reference",
+      "num_layers": 80,
+      "seq_len": 128000,
+      "prefill_compute_s": 31.0196,
+      "serialized_overhead_s": 0.6554,
+      "layerwise_overhead_s": 0.0382,
+      "overhead_reduction_x": 17.16
+    },
+    {
+      "profile": "gpu_calibrated",
+      "num_layers": 24,
+      "seq_len": 8000,
+      "prefill_compute_s": 6.0894,
+      "serialized_overhead_s": 0.0297,
+      "layerwise_overhead_s": 0.0018,
+      "overhead_reduction_x": 16.48
+    },
+    {
+      "profile": "gpu_calibrated",
+      "num_layers": 24,
+      "seq_len": 16000,
+      "prefill_compute_s": 18.8663,
+      "serialized_overhead_s": 0.0594,
+      "layerwise_overhead_s": 0.003,
+      "overhead_reduction_x": 19.54
+    },
+    {
+      "profile": "gpu_calibrated",
+      "num_layers": 24,
+      "seq_len": 32000,
+      "prefill_compute_s": 64.484,
+      "serialized_overhead_s": 0.1187,
+      "layerwise_overhead_s": 0.0055,
+      "overhead_reduction_x": 21.54
+    },
+    {
+      "profile": "gpu_calibrated",
+      "num_layers": 24,
+      "seq_len": 64000,
+      "prefill_compute_s": 235.9756,
+      "serialized_overhead_s": 0.2374,
+      "layerwise_overhead_s": 0.0105,
+      "overhead_reduction_x": 22.7
+    },
+    {
+      "profile": "gpu_calibrated",
+      "num_layers": 24,
+      "seq_len": 128000,
+      "prefill_compute_s": 899.9828,
+      "serialized_overhead_s": 0.4748,
+      "layerwise_overhead_s": 0.0203,
+      "overhead_reduction_x": 23.33
+    }
+  ],
+  "theta_sensitivity_sweep": [
+    {
+      "label": "theta=1.25",
+      "theta": 1.25,
+      "scheduler": "kvcache_centric",
+      "ttft_mean_s": 1.7446,
+      "ttft_p90_s": 4.5515,
+      "ttft_p99_s": 10.9413,
+      "migrations": 533
+    },
+    {
+      "label": "theta=1.5",
+      "theta": 1.5,
+      "scheduler": "kvcache_centric",
+      "ttft_mean_s": 1.7587,
+      "ttft_p90_s": 4.5156,
+      "ttft_p99_s": 10.9461,
+      "migrations": 522
+    },
+    {
+      "label": "theta=2.0",
+      "theta": 2.0,
+      "scheduler": "kvcache_centric",
+      "ttft_mean_s": 1.7361,
+      "ttft_p90_s": 4.4451,
+      "ttft_p99_s": 10.6883,
+      "migrations": 446
+    },
+    {
+      "label": "theta=3.0",
+      "theta": 3.0,
+      "scheduler": "kvcache_centric",
+      "ttft_mean_s": 1.7298,
+      "ttft_p90_s": 4.5359,
+      "ttft_p99_s": 11.121,
+      "migrations": 419
+    },
+    {
+      "label": "theta=5.0",
+      "theta": 5.0,
+      "scheduler": "kvcache_centric",
+      "ttft_mean_s": 1.8725,
+      "ttft_p90_s": 4.8689,
+      "ttft_p99_s": 11.2814,
+      "migrations": 353
+    },
+    {
+      "label": "adaptive_prop_c",
+      "theta": "adaptive",
+      "scheduler": "kvcache_adaptive",
+      "ttft_mean_s": 1.7386,
+      "ttft_p90_s": 4.4844,
+      "ttft_p99_s": 10.6797,
+      "migrations": 525
+    }
+  ],
+  "er_guard_sensitivity_sweep": [
+    {
+      "er_tbt_guard": 0.85,
+      "n_rejected": 1410,
+      "rejection_rate_pct": 17.62,
+      "wasted_prefill_gpu_s": 0.0,
+      "goodput_rps": 10.0996,
+      "pd_imbalance_std": 0.0822
+    },
+    {
+      "er_tbt_guard": 0.9,
+      "n_rejected": 1306,
+      "rejection_rate_pct": 16.32,
+      "wasted_prefill_gpu_s": 0.87,
+      "goodput_rps": 10.259,
+      "pd_imbalance_std": 0.0943
+    },
+    {
+      "er_tbt_guard": 0.95,
+      "n_rejected": 1127,
+      "rejection_rate_pct": 14.09,
+      "wasted_prefill_gpu_s": 106.15,
+      "goodput_rps": 10.5333,
+      "pd_imbalance_std": 0.102
+    },
+    {
+      "er_tbt_guard": 1.0,
+      "n_rejected": 960,
+      "rejection_rate_pct": 12.0,
+      "wasted_prefill_gpu_s": 520.95,
+      "goodput_rps": 10.7893,
+      "pd_imbalance_std": 0.1105
+    },
+    {
+      "er_tbt_guard": 1.05,
+      "n_rejected": 1003,
+      "rejection_rate_pct": 12.54,
+      "wasted_prefill_gpu_s": 1058.75,
+      "goodput_rps": 10.7234,
+      "pd_imbalance_std": 0.1119
+    }
+  ],
+  "reuse_bw_thresholds": {
+    "llama3_70b_8xA800_peak": {
+      "hardware": "8x A800-80GB (4x200G RDMA)",
+      "model": "LLaMA3-70B (FAST '25 dummy)",
+      "num_layers": 80,
+      "hidden_size": 8192,
+      "gqa_ratio": 8.0,
+      "flops_a": 4.0,
+      "flops_b": 22.0,
+      "flops_b_note": "FAST '25 paper calibration (b=22.0)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 2496.0,
+      "mfu45_tflops": 1123.2,
+      "compute_tflops": 2496.0,
+      "kv_kib_per_token": 320.0,
+      "b_min_peak_gbps": 5.859,
+      "b_min_mfu45_gbps": 2.637,
+      "min_bw_gbps": 5.859,
+      "available_link_gbps": 87.0,
+      "headroom_peak_x": 14.85,
+      "headroom_mfu45_x": 33.0,
+      "headroom_x": 14.85
+    },
+    "llama3_70b_8xH800_peak": {
+      "hardware": "8x H800-80GB (8x400G RDMA)",
+      "model": "LLaMA3-70B (FAST '25 dummy)",
+      "num_layers": 80,
+      "hidden_size": 8192,
+      "gqa_ratio": 8.0,
+      "flops_a": 4.0,
+      "flops_b": 22.0,
+      "flops_b_note": "FAST '25 paper calibration (b=22.0)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 7912.0,
+      "mfu45_tflops": 3560.4,
+      "compute_tflops": 7912.0,
+      "kv_kib_per_token": 320.0,
+      "b_min_peak_gbps": 18.573,
+      "b_min_mfu45_gbps": 8.358,
+      "min_bw_gbps": 18.573,
+      "available_link_gbps": 190.0,
+      "headroom_peak_x": 10.23,
+      "headroom_mfu45_x": 22.73,
+      "headroom_x": 10.23
+    },
+    "qwen25_7b_1xH100_peak": {
+      "hardware": "1x H100-80GB (PCIe Gen5)",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "num_layers": 28,
+      "hidden_size": 3584,
+      "gqa_ratio": 7.0,
+      "flops_a": 4.0,
+      "flops_b": 36.2857,
+      "flops_b_note": "Exact SwiGLU (d_ff=18944, b=36.29)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 989.0,
+      "mfu45_tflops": 445.05,
+      "compute_tflops": 989.0,
+      "kv_kib_per_token": 56.0,
+      "b_min_peak_gbps": 3.471,
+      "b_min_mfu45_gbps": 1.562,
+      "min_bw_gbps": 3.471,
+      "available_link_gbps": 50.0,
+      "headroom_peak_x": 14.4,
+      "headroom_mfu45_x": 32.01,
+      "headroom_x": 14.4
+    },
+    "qwen25_7b_1xA100_peak": {
+      "hardware": "1x A100-40/80GB (PCIe Gen4)",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "num_layers": 28,
+      "hidden_size": 3584,
+      "gqa_ratio": 7.0,
+      "flops_a": 4.0,
+      "flops_b": 36.2857,
+      "flops_b_note": "Exact SwiGLU (d_ff=18944, b=36.29)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 312.0,
+      "mfu45_tflops": 140.4,
+      "compute_tflops": 312.0,
+      "kv_kib_per_token": 56.0,
+      "b_min_peak_gbps": 1.095,
+      "b_min_mfu45_gbps": 0.493,
+      "min_bw_gbps": 1.095,
+      "available_link_gbps": 25.0,
+      "headroom_peak_x": 22.83,
+      "headroom_mfu45_x": 50.74,
+      "headroom_x": 22.83
+    },
+    "qwen25_7b_1xL4_peak": {
+      "hardware": "1x L4-24GB (PCIe Gen4)",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "num_layers": 28,
+      "hidden_size": 3584,
+      "gqa_ratio": 7.0,
+      "flops_a": 4.0,
+      "flops_b": 36.2857,
+      "flops_b_note": "Exact SwiGLU (d_ff=18944, b=36.29)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 121.0,
+      "mfu45_tflops": 54.45,
+      "compute_tflops": 121.0,
+      "kv_kib_per_token": 56.0,
+      "b_min_peak_gbps": 0.425,
+      "b_min_mfu45_gbps": 0.191,
+      "min_bw_gbps": 0.425,
+      "available_link_gbps": 25.0,
+      "headroom_peak_x": 58.87,
+      "headroom_mfu45_x": 130.82,
+      "headroom_x": 58.87
+    },
+    "qwen25_3b_1xA100_peak": {
+      "hardware": "1x A100-40/80GB (PCIe Gen4)",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "num_layers": 36,
+      "hidden_size": 2048,
+      "gqa_ratio": 8.0,
+      "flops_a": 4.0,
+      "flops_b": 36.75,
+      "flops_b_note": "Exact SwiGLU (d_ff=11008, b=36.75)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 312.0,
+      "mfu45_tflops": 140.4,
+      "compute_tflops": 312.0,
+      "kv_kib_per_token": 36.0,
+      "b_min_peak_gbps": 1.444,
+      "b_min_mfu45_gbps": 0.65,
+      "min_bw_gbps": 1.444,
+      "available_link_gbps": 25.0,
+      "headroom_peak_x": 17.31,
+      "headroom_mfu45_x": 38.47,
+      "headroom_x": 17.31
+    },
+    "qwen25_3b_1xL4_peak": {
+      "hardware": "1x L4-24GB (PCIe Gen4)",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "num_layers": 36,
+      "hidden_size": 2048,
+      "gqa_ratio": 8.0,
+      "flops_a": 4.0,
+      "flops_b": 36.75,
+      "flops_b_note": "Exact SwiGLU (d_ff=11008, b=36.75)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 121.0,
+      "mfu45_tflops": 54.45,
+      "compute_tflops": 121.0,
+      "kv_kib_per_token": 36.0,
+      "b_min_peak_gbps": 0.56,
+      "b_min_mfu45_gbps": 0.252,
+      "min_bw_gbps": 0.56,
+      "available_link_gbps": 25.0,
+      "headroom_peak_x": 44.64,
+      "headroom_mfu45_x": 99.2,
+      "headroom_x": 44.64
+    },
+    "qwen25_3b_1xT4_peak": {
+      "hardware": "1x T4-16GB (PCIe Gen3)",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "num_layers": 36,
+      "hidden_size": 2048,
+      "gqa_ratio": 8.0,
+      "flops_a": 4.0,
+      "flops_b": 36.75,
+      "flops_b_note": "Exact SwiGLU (d_ff=11008, b=36.75)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 65.0,
+      "mfu45_tflops": 29.25,
+      "compute_tflops": 65.0,
+      "kv_kib_per_token": 36.0,
+      "b_min_peak_gbps": 0.301,
+      "b_min_mfu45_gbps": 0.135,
+      "min_bw_gbps": 0.301,
+      "available_link_gbps": 12.0,
+      "headroom_peak_x": 39.89,
+      "headroom_mfu45_x": 88.64,
+      "headroom_x": 39.89
+    },
+    "qwen25_0_5b_1xGTX1650_peak": {
+      "hardware": "1x GTX 1650-4GB (PCIe Gen3)",
+      "model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "num_layers": 24,
+      "hidden_size": 896,
+      "gqa_ratio": 7.0,
+      "flops_a": 4.0,
+      "flops_b": 37.1429,
+      "flops_b_note": "Exact SwiGLU (d_ff=4864, b=37.14)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 5.97,
+      "mfu45_tflops": 2.69,
+      "compute_tflops": 5.97,
+      "kv_kib_per_token": 12.0,
+      "b_min_peak_gbps": 0.052,
+      "b_min_mfu45_gbps": 0.023,
+      "min_bw_gbps": 0.052,
+      "available_link_gbps": 11.5,
+      "headroom_peak_x": 222.65,
+      "headroom_mfu45_x": 494.78,
+      "headroom_x": 222.65
+    },
+    "live_measured_gpu": {
+      "hardware": "NVIDIA GeForce GTX 1650 (Measured Pinned H2D)",
+      "model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "num_layers": 24,
+      "hidden_size": 896,
+      "gqa_ratio": 7.0,
+      "flops_a": 4.0,
+      "flops_b": 37.1429,
+      "flops_b_note": "Live architecture (d_ff=4864, b=37.14)",
+      "prefix_len": 8192.0,
+      "peak_tflops": 2.98,
+      "mfu45_tflops": 1.34,
+      "compute_tflops": 2.98,
+      "kv_kib_per_token": 24.0,
+      "b_min_peak_gbps": 0.052,
+      "b_min_mfu45_gbps": 0.023,
+      "min_bw_gbps": 0.052,
+      "available_link_gbps": 6.62,
+      "headroom_peak_x": 128.48,
+      "headroom_mfu45_x": 285.51,
+      "headroom_x": 128.48
+    }
+  }
+}

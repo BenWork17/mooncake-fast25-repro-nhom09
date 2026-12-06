@@ -1,0 +1,13 @@
+profile,overload_scale,effective_load_scale,policy,n_total,n_rejected_mean,n_rejected_early,n_rejected_late,rejection_rate_pct,wasted_prefill_gpu_s,goodput_rps,pd_imbalance_std
+fast25_reference,1.5x,1.5,none,23608,453.0,2,451,1.91884,396.27,9.81977,0.0925
+fast25_reference,1.5x,1.5,naive_er,23608,388.0,21,367,1.64351,428.739,9.84733,0.0916
+fast25_reference,1.5x,1.5,predictive_er,23608,435.0,244,191,1.8426,269.068,9.82655,0.0895
+fast25_reference,2.0x,2.0,none,23608,4263.0,10,4253,18.05744,3590.0,10.93865,0.0755
+fast25_reference,2.0x,2.0,naive_er,23608,4024.0,691,3333,17.04507,2267.527,11.07323,0.0754
+fast25_reference,2.0x,2.0,predictive_er,23608,3891.0,2202,1689,16.4817,1409.085,11.149,0.0724
+gpu_calibrated,1.5x,0.2988,none,23608,1064.0,753,311,4.50695,4134.896,1.90431,0.1597
+gpu_calibrated,1.5x,0.2988,naive_er,23608,1072.0,805,267,4.54083,3243.483,1.90372,0.1612
+gpu_calibrated,1.5x,0.2988,predictive_er,23608,1061.0,899,162,4.49424,2550.579,1.90473,0.1585
+gpu_calibrated,2.0x,0.406,none,23608,2471.0,753,1718,10.46679,16362.232,2.42578,0.1147
+gpu_calibrated,2.0x,0.406,naive_er,23608,2210.0,1049,1161,9.36123,11738.498,2.45551,0.1136
+gpu_calibrated,2.0x,0.406,predictive_er,23608,2258.0,1460,798,9.56455,8647.765,2.45046,0.1229

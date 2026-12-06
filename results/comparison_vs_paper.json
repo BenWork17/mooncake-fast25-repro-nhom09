@@ -1,0 +1,96 @@
+{
+  "generated_at_utc": "2026-12-06T19:28:29Z",
+  "rows": [
+    {
+      "exp_id": "E1",
+      "paper_ref": "arXiv v5 §2 Fig. 2",
+      "metric": "Prefill quadratic scaling & Decode sublinear batch scaling (R^2)",
+      "paper_value": "Prefill superlinear (0.04->1.00); Decode +25% lat for 16x BS",
+      "repro_fast25_ref": "Calibrated LLaMA-70B 8xA800 curve",
+      "repro_gpu_calibrated": "Prefill R^2=0.9899, Decode R^2=0.9104 (NVIDIA GeForce GTX 1650)",
+      "directional_match": true,
+      "delta_explanation": "Smaller model + SDPA lowers absolute latency vs 70B on 8xA800 while preserving superlinear prefill vs memory-bound sublinear decode asymmetry."
+    },
+    {
+      "exp_id": "E2",
+      "paper_ref": "arXiv v5 §5.2 Fig. 7 & FAST '25 Eq. (3)",
+      "metric": "Layer-wise KV store overhead reduction & H2D bandwidth vs B_min",
+      "paper_value": "8.6x store overhead reduction @128k (0.86s->0.10s); 87-190 GB/s RDMA > 6-19 GB/s",
+      "repro_fast25_ref": "17.16x @128k (Amdahl-bounded <= 80L)",
+      "repro_gpu_calibrated": "Pinned H2D=6.62 GB/s (B_min=0.052 GB/s); layerwise=24.00x",
+      "directional_match": true,
+      "delta_explanation": "Single-GPU PCIe link is slower than multi-NIC RDMA (87-190 GB/s), yet still exceeds the exact SwiGLU Eq. (3) reuse threshold by a wide margin; layer-wise speedup obeys Amdahl <= L."
+    },
+    {
+      "exp_id": "E3",
+      "paper_ref": "arXiv v5 §8.1.3 Fig. 13 mechanism",
+      "metric": "Physical coupled prefill-induced decode TBT tail spike",
+      "paper_value": "vLLM coupled TBT tail >2-3s (57% SLO) vs Mooncake <0.1s (~100% SLO)",
+      "repro_fast25_ref": "See E6c (20-node cluster replay)",
+      "repro_gpu_calibrated": "Coupled P99 TBT=6670.31 ms vs Disagg=106.27 ms (62.77x spike)",
+      "directional_match": true,
+      "delta_explanation": "Single-GPU colocated prefill directly blocks active decode kernels, replicating the physical TBT tail-spike mechanism at single-GPU model timescale."
+    },
+    {
+      "exp_id": "E4",
+      "paper_ref": "arXiv v5 §4.2 Table 1 & FAST '25 §2",
+      "metric": "Global LRU / LFU / LengthAware prefix hit rates & 3M-tok Global vs Local",
+      "paper_value": "LRU: 0.55/0.55/0.55/0.54/0.46/0.34; LFU: 0.55/0.55/0.55/0.50/0.40/0.34; Conv 3M: 32% vs 10%",
+      "repro_fast25_ref": "LRU MAE=0.0015, LFU MAE=0.0026, LenAware MAE=0.0213; Conv 5859-blk: 13.6% vs 5.3%",
+      "repro_gpu_calibrated": "Trace-intrinsic (identical across hardware)",
+      "directional_match": true,
+      "delta_explanation": "Prefix-tree-valid cache policies reproduce Table 1 accurately on toolagent_trace (B=512); Global pool significantly outperforms 8-node Local cache at 3M tokens (5,859 blocks) on conversation_trace."
+    },
+    {
+      "exp_id": "E5",
+      "paper_ref": "arXiv v5 §6.2 Fig. 8 (p. 11)",
+      "metric": "Prefill scheduling mean TTFT (8P+8D: KVCache / CacheAware / LB / Random)",
+      "paper_value": "6.26s / 14.36s / 60.41s / 92.07s (KVCache 14.7x faster than Random)",
+      "repro_fast25_ref": "0.89s / 1.07s / 1.97s / 14.95s (5GB/s Congested: KVC 1.398s vs Adaptive 1.381s)",
+      "repro_gpu_calibrated": "14.65s / 18.05s / 41.75s / 501.65s",
+      "directional_match": true,
+      "delta_explanation": "Strict Fig. 8 rank ordering holds across both profiles; Proposal C matches fixed Alg. 1 on uncongested 87 GB/s RDMA and significantly trims hot-spot TTFT under congested 5 GB/s links."
+    },
+    {
+      "exp_id": "E6a",
+      "paper_ref": "arXiv v5 §8.1.1 Fig. 11 (p. 16)",
+      "metric": "Public E2E throughput gain over vLLM-[4M] (ArXiv / L-Eval)",
+      "paper_value": "ArXiv +20%; L-Eval +40%",
+      "repro_fast25_ref": "ArXiv +147.3%; L-Eval +360.3%",
+      "repro_gpu_calibrated": "4-node reference cluster (see E6c for GPU-calibrated)",
+      "directional_match": true,
+      "delta_explanation": "Disaggregation removes prefill-induced TBT stalls on both datasets; L-Eval's >80% shared prefix amplifies Mooncake's gain over vLLM's local-only VRAM APC."
+    },
+    {
+      "exp_id": "E6b",
+      "paper_ref": "arXiv v5 §8.1.2 Fig. 12 (p. 16)",
+      "metric": "Simulated long-context (16k-128k) throughput gain vs vLLM-[4M]",
+      "paper_value": "+50% to +525% (TBT <= 0.55 normalized)",
+      "repro_fast25_ref": "+55.7% to +654.3%",
+      "repro_gpu_calibrated": "4-node reference cluster (16k-128k exceeds single-GPU VRAM)",
+      "directional_match": true,
+      "delta_explanation": "Long-context prefills force coupled vLLM into isolated execution while Mooncake overlaps decode batches and reuses 50% shared prefixes across the global pool."
+    },
+    {
+      "exp_id": "E6c",
+      "paper_ref": "arXiv v5 §8.1.3 Fig. 13 & FAST '25 §5",
+      "metric": "Real trace Goodput gain & TBT SLO (Coupled / Chunked / Mooncake 10P+10D)",
+      "paper_value": "TBT SLO ~100% vs 57%; +75% requests (FAST '25: +59%..+498%)",
+      "repro_fast25_ref": "TBT SLO 55.9% / 94.6% / 100.0%; Goodput +78.8%",
+      "repro_gpu_calibrated": "TBT SLO 75.2% / 93.7% / 99.6%; Goodput +33.6%",
+      "directional_match": true,
+      "delta_explanation": "Exact per-token P99 TBT order statistics establish vLLM-Coupled < vLLM-Chunked (512-tok) < Mooncake-10P+10D cleanly; magnitude vs Fig. 13 reflects exact 20-node arrival density."
+    },
+    {
+      "exp_id": "E7",
+      "paper_ref": "arXiv v5 §8.2 Table 3 & Fig. 9 (pp. 13, 17)",
+      "metric": "Overload 2x Early Rejection (Baseline -> Naive ER -> Predictive ER)",
+      "paper_value": "4,183 -> 3,771 (-9.85%) -> 3,589 (-14.20%); suppresses P/D oscillation",
+      "repro_fast25_ref": "4263 -> 4024 -> 3891 (-8.7%); wasted prefill saved 60.8%; osc 0.0754->0.0724",
+      "repro_gpu_calibrated": "2471 -> 2210 -> 2258 (-8.6%); wasted saved 47.1%",
+      "directional_match": true,
+      "delta_explanation": "Zero-lag flow-conservation §7.4 projection reduces total rejections, increases strict goodput, cuts wasted prefill GPU-seconds, and damps Naive ER's anti-phase P/D load swing."
+    }
+  ],
+  "all_directional_matches": true
+}

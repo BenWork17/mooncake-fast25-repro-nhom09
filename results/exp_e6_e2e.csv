@@ -165,9 +165,9 @@ e6c_real_trace,toolagent,mooncake_10p10d,,,,,,6.6743,fast25_reference,1.0,99.995
 e6c_real_trace,conversation,vllm_coupled_20m,,,,,,2.87193,fast25_reference,1.0,99.99169,84.4402,84.43188,0.06165
 e6c_real_trace,conversation,vllm_chunked_20m,,,,,,2.12949,fast25_reference,1.0,99.48466,62.83767,62.60494,0.07299
 e6c_real_trace,conversation,mooncake_10p10d,,,,,,3.40119,fast25_reference,1.0,99.99169,100.0,99.99169,0.10888
-e6c_real_trace,toolagent,vllm_coupled_20m,,,,,,0.4367,gpu_calibrated,0.0896,96.49271,75.1652,73.02186,0.00917
-e6c_real_trace,toolagent,vllm_chunked_20m,,,,,,0.5585,gpu_calibrated,0.0896,95.67943,96.24703,93.38783,0.01436
-e6c_real_trace,toolagent,mooncake_10p10d,,,,,,0.5833,gpu_calibrated,0.0896,97.66181,99.58489,97.53473,0.01476
-e6c_real_trace,conversation,vllm_coupled_20m,,,,,,0.2743,gpu_calibrated,0.09,92.21179,95.61134,89.60186,0.00667
-e6c_real_trace,conversation,vllm_chunked_20m,,,,,,0.27316,gpu_calibrated,0.09,90.81539,96.19317,89.22783,0.00696
-e6c_real_trace,conversation,mooncake_10p10d,,,,,,0.2883,gpu_calibrated,0.09,94.40612,99.06076,94.17339,0.00731
+e6c_real_trace,toolagent,vllm_coupled_20m,,,,,,5.36147,gpu_calibrated,1.025,98.76313,79.27397,78.3675,0.1618
+e6c_real_trace,toolagent,vllm_chunked_20m,,,,,,6.04973,gpu_calibrated,1.025,98.45391,89.56286,88.42765,0.18317
+e6c_real_trace,toolagent,mooncake_10p10d,,,,,,6.78465,gpu_calibrated,1.025,99.16977,100.0,99.16977,0.18652
+e6c_real_trace,conversation,vllm_coupled_20m,,,,,,3.08447,gpu_calibrated,1.0459,97.20721,89.04497,86.70102,0.10556
+e6c_real_trace,conversation,vllm_chunked_20m,,,,,,2.62111,gpu_calibrated,1.0459,96.48408,76.13665,73.67634,0.11436
+e6c_real_trace,conversation,mooncake_10p10d,,,,,,3.48633,gpu_calibrated,1.0459,97.99684,100.0,97.99684,0.11879

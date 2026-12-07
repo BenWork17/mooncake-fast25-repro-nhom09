@@ -1,7 +1,7 @@
 {
-  "generated_at_utc": "2026-12-06T20:12:51Z",
+  "generated_at_utc": "2026-12-07T16:15:12Z",
   "fast_mode": false,
-  "elapsed_seconds": 281.43,
+  "elapsed_seconds": 673.1,
   "seeds": [
     42,
     101,
@@ -16,12 +16,12 @@
   "hardware_profiles": {
     "gpu_calibrated": {
       "name": "colab_gpu_calibrated",
-      "gpu_name": "NVIDIA GeForce GTX 1650",
-      "model_name": "Qwen/Qwen2.5-0.5B-Instruct",
-      "num_layers": 24,
-      "transfer_bw_gbps": 6.0995,
-      "kv_bytes_per_token": 24576.0,
-      "tbt_slo_s": 0.193,
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "model_name": "Qwen/Qwen2.5-7B-Instruct",
+      "num_layers": 28,
+      "transfer_bw_gbps": 12.7655,
+      "kv_bytes_per_token": 57344.0,
+      "tbt_slo_s": 0.152,
       "source_profile_path": "results\\gpu_profile.json"
     },
     "fast25_reference": {
@@ -47,11 +47,11 @@
       "kvcache_adaptive": 0.89187
     },
     "e5_gpu_ttft_mean_s": {
-      "random": 501.65438,
-      "load_balancing": 41.74512,
-      "cache_aware": 18.04944,
-      "kvcache_centric": 14.65231,
-      "kvcache_adaptive": 14.6523
+      "random": 44.68512,
+      "load_balancing": 4.41445,
+      "cache_aware": 1.74487,
+      "kvcache_centric": 1.43447,
+      "kvcache_adaptive": 1.43421
     },
     "e5_congested_ttft_mean_s": {
       "random": 30.75326,
@@ -67,7 +67,7 @@
       135.02
     ],
     "e6c_ref_toolagent_goodput_gain_pct": 78.75,
-    "e6c_gpu_toolagent_goodput_gain_pct": 33.57,
+    "e6c_gpu_toolagent_goodput_gain_pct": 26.54,
     "e7_ref_2x_pred_vs_base_rej_pct": -8.02,
     "e7_ref_2x_wasted_prefill_saved_pct": 64.79,
     "all_directional_matches": true

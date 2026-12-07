@@ -209,59 +209,59 @@
     "gpu_calibrated": [
       {
         "bw_gbps": 1.0,
-        "ttft_mean_s": 15.5906,
-        "ttft_p90_s": 34.2177,
-        "ttft_slo_pct": 95.23,
-        "goodput_rps": 0.4855
+        "ttft_mean_s": 2.9784,
+        "ttft_p90_s": 7.4766,
+        "ttft_slo_pct": 98.6,
+        "goodput_rps": 5.7808
       },
       {
         "bw_gbps": 2.5,
-        "ttft_mean_s": 15.4786,
-        "ttft_p90_s": 33.8848,
-        "ttft_slo_pct": 95.32,
-        "goodput_rps": 0.4859
+        "ttft_mean_s": 1.7164,
+        "ttft_p90_s": 3.8439,
+        "ttft_slo_pct": 98.83,
+        "goodput_rps": 5.7944
       },
       {
         "bw_gbps": 5.0,
-        "ttft_mean_s": 15.467,
-        "ttft_p90_s": 33.7392,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.5289,
+        "ttft_p90_s": 3.2147,
+        "ttft_slo_pct": 98.83,
+        "goodput_rps": 5.7944
       },
       {
         "bw_gbps": 12.5,
-        "ttft_mean_s": 15.464,
-        "ttft_p90_s": 33.7348,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.4887,
+        "ttft_p90_s": 3.1291,
+        "ttft_slo_pct": 98.85,
+        "goodput_rps": 5.7954
       },
       {
         "bw_gbps": 25.0,
-        "ttft_mean_s": 15.462,
-        "ttft_p90_s": 33.7334,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.4775,
+        "ttft_p90_s": 3.1099,
+        "ttft_slo_pct": 98.87,
+        "goodput_rps": 5.7964
       },
       {
         "bw_gbps": 50.0,
-        "ttft_mean_s": 15.4603,
-        "ttft_p90_s": 33.7327,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.4843,
+        "ttft_p90_s": 3.1173,
+        "ttft_slo_pct": 98.85,
+        "goodput_rps": 5.7954
       },
       {
         "bw_gbps": 87.0,
-        "ttft_mean_s": 15.4594,
-        "ttft_p90_s": 33.732,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.4841,
+        "ttft_p90_s": 3.1151,
+        "ttft_slo_pct": 98.85,
+        "goodput_rps": 5.7954
       },
       {
         "bw_gbps": 190.0,
-        "ttft_mean_s": 15.4583,
-        "ttft_p90_s": 33.7311,
-        "ttft_slo_pct": 95.35,
-        "goodput_rps": 0.4861
+        "ttft_mean_s": 1.4804,
+        "ttft_p90_s": 3.1124,
+        "ttft_slo_pct": 98.85,
+        "goodput_rps": 5.7954
       }
     ]
   },
@@ -313,48 +313,48 @@
     },
     {
       "profile": "gpu_calibrated",
-      "num_layers": 24,
+      "num_layers": 28,
       "seq_len": 8000,
-      "prefill_compute_s": 6.0894,
-      "serialized_overhead_s": 0.0297,
-      "layerwise_overhead_s": 0.0018,
-      "overhead_reduction_x": 16.48
+      "prefill_compute_s": 0.5443,
+      "serialized_overhead_s": 0.0372,
+      "layerwise_overhead_s": 0.0023,
+      "overhead_reduction_x": 16.29
     },
     {
       "profile": "gpu_calibrated",
-      "num_layers": 24,
+      "num_layers": 28,
       "seq_len": 16000,
-      "prefill_compute_s": 18.8663,
-      "serialized_overhead_s": 0.0594,
-      "layerwise_overhead_s": 0.003,
-      "overhead_reduction_x": 19.54
+      "prefill_compute_s": 1.6084,
+      "serialized_overhead_s": 0.0743,
+      "layerwise_overhead_s": 0.0036,
+      "overhead_reduction_x": 20.6
     },
     {
       "profile": "gpu_calibrated",
-      "num_layers": 24,
+      "num_layers": 28,
       "seq_len": 32000,
-      "prefill_compute_s": 64.484,
-      "serialized_overhead_s": 0.1187,
-      "layerwise_overhead_s": 0.0055,
-      "overhead_reduction_x": 21.54
+      "prefill_compute_s": 5.4606,
+      "serialized_overhead_s": 0.1487,
+      "layerwise_overhead_s": 0.0063,
+      "overhead_reduction_x": 23.73
     },
     {
       "profile": "gpu_calibrated",
-      "num_layers": 24,
+      "num_layers": 28,
       "seq_len": 64000,
-      "prefill_compute_s": 235.9756,
-      "serialized_overhead_s": 0.2374,
-      "layerwise_overhead_s": 0.0105,
-      "overhead_reduction_x": 22.7
+      "prefill_compute_s": 20.0612,
+      "serialized_overhead_s": 0.2973,
+      "layerwise_overhead_s": 0.0116,
+      "overhead_reduction_x": 25.69
     },
     {
       "profile": "gpu_calibrated",
-      "num_layers": 24,
+      "num_layers": 28,
       "seq_len": 128000,
-      "prefill_compute_s": 899.9828,
-      "serialized_overhead_s": 0.4748,
-      "layerwise_overhead_s": 0.0203,
-      "overhead_reduction_x": 23.33
+      "prefill_compute_s": 76.847,
+      "serialized_overhead_s": 0.5947,
+      "layerwise_overhead_s": 0.0222,
+      "overhead_reduction_x": 26.8
     }
   ],
   "theta_sensitivity_sweep": [
@@ -655,26 +655,26 @@
       "headroom_x": 222.65
     },
     "live_measured_gpu": {
-      "hardware": "NVIDIA GeForce GTX 1650 (Measured Pinned H2D)",
-      "model": "Qwen/Qwen2.5-0.5B-Instruct",
-      "num_layers": 24,
-      "hidden_size": 896,
+      "hardware": "NVIDIA A100-SXM4-40GB (Measured Pinned H2D)",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "num_layers": 28,
+      "hidden_size": 3584,
       "gqa_ratio": 7.0,
       "flops_a": 4.0,
-      "flops_b": 37.1429,
-      "flops_b_note": "Live architecture (d_ff=4864, b=37.14)",
+      "flops_b": 36.2857,
+      "flops_b_note": "Live architecture (d_ff=18944, b=36.29)",
       "prefix_len": 8192.0,
-      "peak_tflops": 2.98,
-      "mfu45_tflops": 1.34,
-      "compute_tflops": 2.98,
-      "kv_kib_per_token": 24.0,
-      "b_min_peak_gbps": 0.052,
-      "b_min_mfu45_gbps": 0.023,
-      "min_bw_gbps": 0.052,
-      "available_link_gbps": 6.62,
-      "headroom_peak_x": 128.48,
-      "headroom_mfu45_x": 285.51,
-      "headroom_x": 128.48
+      "peak_tflops": 312.0,
+      "mfu45_tflops": 140.4,
+      "compute_tflops": 312.0,
+      "kv_kib_per_token": 56.0,
+      "b_min_peak_gbps": 1.095,
+      "b_min_mfu45_gbps": 0.493,
+      "min_bw_gbps": 1.095,
+      "available_link_gbps": 12.34,
+      "headroom_peak_x": 11.27,
+      "headroom_mfu45_x": 25.05,
+      "headroom_x": 11.27
     }
   }
 }

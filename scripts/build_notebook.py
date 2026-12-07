@@ -191,14 +191,29 @@ for fname in TRACE_FILES:
             urllib.request.urlretrieve(url, dst)
     print(f"  [OK] {dst.name}: {dst.stat().st_size / (1024**2):.2f} MiB")
 
-RESULTS_DIR = REPO_DIR / "results"
-FIGURES_DIR = REPO_DIR / "figures"
-CKPT_DIR = (DRIVE_OUT_DIR / "ckpt") if DRIVE_OUT_DIR is not None else (RESULTS_DIR / "ckpt")
+# Isolate Colab/Kaggle output directories from REPO_DIR so --resume never reuses
+# cloned repository results (e.g. local GTX 1650 baseline) and REPO_DIR stays git-clean.
+if ENV == "COLAB":
+    RUN_ROOT = Path("/content/colab_run")
+    RESULTS_DIR = RUN_ROOT / "results"
+    FIGURES_DIR = RUN_ROOT / "figures"
+    CKPT_DIR = (DRIVE_OUT_DIR / "ckpt") if DRIVE_OUT_DIR is not None else (RUN_ROOT / "ckpt")
+elif ENV == "KAGGLE":
+    RUN_ROOT = Path("/kaggle/working/kaggle_run")
+    RESULTS_DIR = RUN_ROOT / "results"
+    FIGURES_DIR = RUN_ROOT / "figures"
+    CKPT_DIR = RUN_ROOT / "ckpt"
+else:
+    RUN_ROOT = REPO_DIR
+    RESULTS_DIR = REPO_DIR / "results"
+    FIGURES_DIR = REPO_DIR / "figures"
+    CKPT_DIR = RESULTS_DIR / "ckpt"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 CKPT_DIR.mkdir(parents=True, exist_ok=True)
 
 print(f"REPO_DIR    : {REPO_DIR}")
+print(f"RUN_ROOT    : {RUN_ROOT}")
 print(f"RESULTS_DIR : {RESULTS_DIR}")
 print(f"FIGURES_DIR : {FIGURES_DIR}")
 print(f"CKPT_DIR    : {CKPT_DIR}")

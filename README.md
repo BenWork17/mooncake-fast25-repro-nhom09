@@ -18,11 +18,11 @@
 Kho mã nguồn thực hiện **tái lập thực nghiệm độc lập, hiệu chuẩn trực tiếp trên GPU CUDA thực và đối chiếu định lượng** bảy nhóm thí nghiệm cốt lõi của Mooncake (`E1–E7` + Ablation) theo quy trình hai tầng (*Two-Tier GPU-Calibrated Reproduction*):
 
 1. **Tầng 1 — Đo vi chuẩn trực tiếp trên GPU CUDA thực (`E1–E3b`)**:
-   - Hỗ trợ tự động đa phân hạng VRAM (`--models auto`):
-     - **≥ 18 GB VRAM** (Colab **H100 80 GB**, **A100 40/80 GB**, **L4 24 GB**, native BF16): `Qwen/Qwen2.5-7B-Instruct` (`L=28, d=3.584, H_kv=4, 56 KiB/tok`) & `Qwen/Qwen2.5-3B-Instruct`.
-     - **8–17 GB VRAM** (Colab/Kaggle **T4 16 GB**, FP16): `Qwen/Qwen2.5-3B-Instruct` (`36 KiB/tok`).
-     - **< 8 GB VRAM** (GPU cục bộ **GTX 1650 4 GB**, Turing `sm_75` TU117 không có Tensor Core): tự kiểm định GEMM và chạy **`Qwen/Qwen2.5-0.5B-Instruct` FP32 SIMT** (`2,96` vs `0,29 TFLOPS` FP16 — nhanh hơn `10,2×`, `L=24, d=896, H_kv=2, 24 KiB/tok`).
-   - Đo bằng sự kiện phần cứng CUDA (`torch.cuda.Event`): đường cong bất đối xứng **Prefill–Decode** (`E1`), băng thông **Pinned vs. Pageable PCIe H2D/D2H** & chồng lấp theo lớp tuân thủ chặn Amdahl `T_xfer / L_layer` (`E2`), nhiễu đuôi **TBT P99 Coupled vs. Disaggregated** (`E3`), và phát lại không thiên lệch 100 yêu cầu tuần tự từ `conversation_trace.jsonl` tách riêng thời gian H2D với ghép tensor (`E3b`).
+   - **Phần cứng chạy chính thức**: **Google Colab Pro+ `NVIDIA A100-SXM4-40GB`** (`39,49 GB` VRAM, Ampere `SM 8.0`, native `bfloat16` Tensor Cores, CUDA `13.0`, `83,47 GB` CPU RAM) với hai mô hình mã nguồn mở:
+     - Mô hình chính: **`Qwen/Qwen2.5-7B-Instruct`** (`L=28, d=3.584, d_ff=18.944, H_q=28, H_kv=4, g_qa=7,0, c_2=36,29, 56,0 KiB/tok = 28,0 MiB/khối 512`, `0/30` OOM lên tới `L = 16.384`).
+     - Mô hình kiểm chứng mở rộng: **`Qwen/Qwen2.5-3B-Instruct`** (`L=36, 36,0 KiB/tok`, `0/30` OOM lên tới `L = 16.384`).
+   - Hỗ trợ tự động đa phân hạng VRAM (`--models auto` cho H100 80 GB, A100 40/80 GB, L4 24 GB, T4 16 GB).
+   - Đo bằng sự kiện phần cứng CUDA (`torch.cuda.Event`): đường cong bất đối xứng **Prefill–Decode** (`E1`), băng thông **Pinned vs. Pageable PCIe H2D/D2H** & chồng lấp theo lớp tuân thủ chặn Amdahl `T_xfer / L_layer` (`E2`), nhiễu đuôi **TBT P99 Coupled / Chunked-512 vs. Disaggregated** (`E3`), và phát lại không thiên lệch 100 yêu cầu tuần tự từ `conversation_trace.jsonl` tách riêng thời gian H2D với ghép tensor (`E3b`).
 2. **Tầng 2 — Mô phỏng Sự kiện Rời rạc Hiệu chuẩn trên 3 Dấu vết Công khai FAST '25 (`E4–E7` & Ablations)**:
    - Chạy trực tiếp trên cả 3 tập dấu vết sản xuất chính thức từ `kvcache-ai/Mooncake` (`conversation_trace.jsonl`, `toolagent_trace.jsonl`, `synthetic_trace.jsonl`, `B_blk = 512` token, xác thực SHA-256 trong `data/traces/MANIFEST.json`) dưới hai hồ sơ song song (`fast25_reference` và `gpu_calibrated`):
      - **E4 (Bảng 1 gốc)**: So sánh chính sách đẩy khối **`LRU`**, **`LFU`** và **`LengthAware`** (bảo toàn tính hợp lệ cây tiền tố) từ `1k` tới `∞` khối, bao gồm đúng mốc **3 triệu token = `5.859` khối** (`B_blk = 512`) cho so sánh Global vs. Local cache.
@@ -44,7 +44,7 @@ Mooncake-CK-Nhom09/
 │   └── mooncake_repro/
 │       ├── paper_benchmarks.py           # Mốc số liệu gốc [1, 6] & 8 công thức giải tích (Peak/MFU45, SwiGLU, Amdahl)
 │       ├── trace_loader.py               # Bộ nạp & xác thực SHA-256 dấu vết FAST '25
-│       ├── gpu_profiler.py               # Tầng 1: Đo vi chuẩn GPU thực E1–E3b (H100/A100/L4/T4/GTX1650)
+│       ├── gpu_profiler.py               # Tầng 1: Đo vi chuẩn GPU thực E1–E3b (H100/A100/L4/T4)
 │       ├── simulator.py                  # Tầng 2: Bộ mô phỏng phân tách P/D, LRU/LFU/LengthAware, ER §7.4
 │       ├── experiments.py                # Điều phối thực nghiệm E4–E7, Ablations, kiểm định thống kê & --resume
 │       └── plot_figures.py               # Sinh 6 hình báo cáo + 3 hình slide large-font (300 DPI)
@@ -84,7 +84,7 @@ git clone https://github.com/BenWork17/mooncake-fast25-repro-nhom09.git
 cd mooncake-fast25-repro-nhom09
 pip install -r requirements.txt
 
-# 2. Tầng 1: Đo vi chuẩn GPU thực (tự động chọn model theo VRAM: H100/A100/L4/T4/GTX1650)
+# 2. Tầng 1: Đo vi chuẩn GPU thực (tự động chọn model theo VRAM: H100/A100/L4/T4)
 python -m src.mooncake_repro.gpu_profiler --out results/gpu_profile.json --ckpt-dir results/ckpt --models auto
 
 # (Chỉ dùng để kiểm tra cú pháp nhanh trên máy không có GPU; chế độ --strict sẽ từ chối dry-run)
@@ -109,18 +109,18 @@ python demo/build_demo.py --results-dir results --out demo/Demo_Mooncake_Nhom09.
 
 ## 4. Kết quả Tái lập Thực nghiệm vs. Bài báo gốc Mooncake (`dry_run=false`, `fast_mode=false`)
 
-Toàn bộ kết quả dưới đây thu trực tiếp từ **NVIDIA GeForce GTX 1650 (4 GB VRAM, FP32 SIMT)** và chạy đầy đủ 3 tập dấu vết công khai FAST '25 (`23.608` toolagent + `12.031` conversation + `3.993` synthetic, `n = 8` hạt giống Poisson; **`all_directional_matches = True` (9/9)**, **`pytest`: 16/16 PASS**):
+Toàn bộ kết quả dưới đây thu trực tiếp từ **Google Colab Pro+ `NVIDIA A100-SXM4-40GB` (`39,49 GB` VRAM, native `BF16`, `Qwen2.5-7B-Instruct` & `3B-Instruct`)** và chạy đầy đủ 3 tập dấu vết công khai FAST '25 (`23.608` toolagent + `12.031` conversation + `3.993` synthetic, `n = 8` hạt giống Poisson; **`all_directional_matches = True` (9/9)**, **`pytest`: 16/16 PASS**):
 
 | Thực nghiệm | Mốc Bài báo gốc (`[1, 6]`) | Kết quả Tái lập Nhóm 09 (`results/`) | Sai khác / Kiểm định |
 | :--- | :--- | :--- | :--- |
-| **E1 — P/D Asymmetry** | §2, Hình 2 (`LLaMA2-70B`) | `Qwen2.5-0.5B` (FP32, GTX 1650): Prefill **`R² = 0,9899`** (`8k`: `6.241→788 ms`, `7,9×` @90% hit); Decode **`R² = 0,9104`** | Khớp định tính 100%; GEMM FP32 `2,96` vs FP16 `0,29 TFLOPS` (`10,2×`) |
-| **E2 — Layer-wise & Eq. (3)** | §5.2 Hình 7 (`8,6× @128k`); FAST '25 (`5,86 / 18,57 GB/s`) | Pinned PCIe **`6,63 / 5,57 GB/s`** (`1,18×` Pageable, `B_min = 0,052 GB/s`, headroom `128,5×`); Layer-wise **`24,00× ≤ 24`** lớp | Tuân thủ chặt Amdahl `≤ L_layer`; Ref `17,16× ≤ 80` lớp |
-| **E3 & E3b — TBT & Calib** | §8.1.3 Hình 13 (`vLLM` đuôi > 2–3 s) | TBT P99 GPU: **`6.670,3 ms`** (Coupled) vs **`106,3 ms`** (Disagg, **giảm `62,77×`**); E3b 100 req tuần tự: `MAPE = 19,27%`, `R² = 0,6810` | Trúng sâu ≥ 25% nhanh **`4,8×`** (`1.908,9→397,3 ms`); nông 1 khối bị fallback 4D-mask SDPA |
+| **E1 — P/D Asymmetry** | §2, Hình 2 (`LLaMA2-70B`) | `Qwen2.5-7B-Instruct` (BF16, A100-40GB): Prefill **`R² = 0,9492`** (`16k`: `1.315,6→271,0 ms`, `4,86×` @90% hit); Decode phẳng **`MAPE = 2,14%`** (`31,42→30,51 ms` @ `B=1..64`, **`2.098 tok/s`**, `R² = 0,5405`) | Khớp định tính 100% Hình 2; `0/30` OOM tới `16k` cho cả `7B` & `3B` |
+| **E2 — Layer-wise & Eq. (3)** | §5.2 Hình 7 (`8,6× @128k`); FAST '25 (`5,86 / 18,57 GB/s`) | Pinned PCIe **`12,34 / 13,19 GB/s`** vs Pageable `4,65 / 4,99 GB/s` (**`2,66×`**); `B_min Peak = 1,10 GB/s` (`11,27×` headroom), `MFU-45% = 0,49 GB/s` (`25,05×`); Layer-wise **`27,53–28,00× ≤ 28`** lớp (`ε_pipe = 0,95 ms`) | Tín hiệu SNR cao (`std 0,25–0,61 ms << D2H 8,8–70,8 ms`), chặn Amdahl `≤ L_layer`; Ref `17,16× ≤ 80` lớp |
+| **E3 & E3b — TBT & Calib** | §8.1.3 Hình 13 (`vLLM` đuôi > 2–3 s) | TBT P99 A100: **`631,0 ms`** (Coupled-8k) vs **`97,1 ms`** (Chunked-512, `3,08×`) vs **`31,6 ms`** (Disagg, **giảm `19,99×`**); E3b 100 req tuần tự: `MAPE = 31,62%`, `R² = 0,4213` | Trúng sâu ≥ 25% (`n=15`) nhanh **`6,74×`** (`482,3→71,6 ms`); nông 1 khối chịu nhánh 4D-mask SDPA |
 | **E4 — Cache Eviction** | §4.2 Bảng 1 (`LRU 55→54→46→34%`, `LFU 50% @30k`) | `LRU 55,25→53,68→46,03→34,01%` (**`MAE = 0,15 đ%`**); `LFU 50,3% @30k` (**`MAE = 0,26 đ%`**); `LengthAware` **`MAE = 2,13 đ%`** | `prefix_tree_valid = True`; Conv 3M (`5.859` khối): Global `13,6%` vs Local `5,3%` |
-| **E5 — Prefill Scheduling** | §6.2 Hình 8 (`KVC 6,26 s` vs `LB 60,41 s` vs `Rnd 92,07 s`) | Ref: `Rnd 14,95 → LB 1,97 → CA 1,07 → KVC 0,89 ≈ Adp 0,89 s`; GTX 1650: `14,65 ≈ 14,65 s`; Nghẽn 5 GB/s: **`1,398 → 1,371 s (-1,88%)`** | `KVCache-Adaptive` thắng rõ khi nghẽn (`5 GB/s`, `p = 7,77×10⁻⁵⁰ < 0,001`) |
-| **E6 — End-to-End (E6a–c)** | §8.1 Hình 11–13 (`ArXiv +20%`, `L-Eval +40%`, `16k–128k +50–525%`, `Real +75%`) | E6a (`3P+1D` / tốt nhất `2P+2D`): `ArXiv +147,4%` (`+2,7%` vs Chunked), `L-Eval +693,3%` (`+9,8%` vs Chunked); E6b: `+55,7%..+135,0%` (`24/24` không cắt ngọn, `p = 0,00781`); E6c Ref TBT SLO: **`55,9% < 79,8% < 100,0%`**, Goodput **`+78,8%`** (`+33,6%` trên GTX 1650) | Thứ tự chuẩn `vLLM < Chunked < Mooncake` (`McNemar p < 0,001`, Δ E6c = `+3,8 đ%`) |
-| **E7 — Early Rejection 2×** | §7–8.2 Bảng 3 (`4.183 → 3.771 → 3.589`, `-14,20%`) | Ref (`8P+8D`): **`4.263 → 4.024 → 3.921 (-8,02%)`**, Goodput `10,94 → 11,07 → 11,13 req/s`, lãng phí **`3.590 → 1.264 GPU·s (-64,79%)`**, `σ(D): 0,0755 → 0,0749` | GTX 1650 (`29P+8D`): **`2.471 → 2.210 → 2.182 (-11,70%)`**, tiết kiệm **`46,75%`** công prefill |
-| **Ablations (P:D & BW)** | Điểm cân bằng P:D & ngưỡng Công thức (3) | P:D tối ưu **`4P+4D`** (`4,04 req/s`); Băng thông `1→190 GB/s`: TTFT **`838,77 → 1,77 (@12,5) → 1,35 (@25) → 1,13 s (@190 GB/s)`**, Goodput **`0,15 → 8,95 → 8,96 req/s`** | Tăng đơn điệu **58,8×** Goodput ngay qua điểm cắt `5,86 GB/s` (0 sụp đổ Decode) |
+| **E5 — Prefill Scheduling** | §6.2 Hình 8 (`KVC 6,26 s` vs `LB 60,41 s` vs `Rnd 92,07 s`) | Ref: `Rnd 14,95 → LB 1,97 → CA 1,07 → KVC 0,89 ≈ Adp 0,89 s`; A100 `toolagent`: `44,69 → 1,43 s`; A100 `conversation`: **`2,48 → 2,44 s (-1,90%)`**; Nghẽn `5 GB/s`: **`1,398 → 1,371 s (-1,88%)`** | `KVCache-Adaptive` thắng rõ trên A100 `conversation` (`p = 1,36×10⁻⁹`) & nghẽn `5 GB/s` (`p = 7,77×10⁻⁵⁰`) |
+| **E6 — End-to-End (E6a–c)** | §8.1 Hình 11–13 (`ArXiv +20%`, `L-Eval +40%`, `16k–128k +50–525%`, `Real +75%`) | E6a (`3P+1D` / tốt nhất `2P+2D`): `ArXiv +147,4%` (`+2,7%` vs Chunked), `L-Eval +693,3%` (`+9,8%` vs Chunked); E6b: `+55,7%..+135,0%` (`24/24` không cắt ngọn, `p = 0,00781`); E6c Ref TBT SLO: **`55,9% < 79,8% < 100,0%` (`+78,8%`)** | A100-40GB E6c: **`79,3% < 89,6% < 100,0%`**, Goodput **`+26,5%`** vs Coupled (`+12,2%` vs Chunked, `McNemar p < 0,001`) |
+| **E7 — Early Rejection 2×** | §7–8.2 Bảng 3 (`4.183 → 3.771 → 3.589`, `-14,20%`) | Ref (`8P+8D`): **`4.263 → 4.024 → 3.921 (-8,02%)`**, Goodput `10,94 → 11,07 → 11,13 req/s`, lãng phí **`3.590 → 1.264 GPU·s (-64,79%)`**, `σ(D): 0,0755 → 0,0749` | A100-40GB (`38P+8D`, Eq. 6 VRAM-aware): **`2.226 → 2.400 → 2.206 (-0,90% vs Base, -8,08% vs Naive)`**, tiết kiệm **`17,88%`** công prefill (`3.993→3.279 GPU·s`) |
+| **Ablations (P:D & BW)** | Điểm cân bằng P:D & ngưỡng Công thức (3) | P:D tối ưu **`4P+4D`** (`4,04 req/s`); BW Ref (`8P+16D`): TTFT **`838,77 → 1,77 (@12,5) → 1,13 s`**, Goodput **`0,15 → 8,95 → 8,96 req/s`** (`58,8×`) | BW A100-40GB (`B_min = 1,10 GB/s`): TTFT **`2,98 (@1,0) → 1,49 (@12,5) → 1,48 s (@190 GB/s)`**, Goodput ổn định `5,78 → 5,80 req/s` |
 
 > Toàn bộ dữ liệu gốc kiểm chứng nằm trong `results/gpu_profile.json`, `results/exp_*.json`, `results/comparison_vs_paper.json` và `results/summary_all.json`.
 

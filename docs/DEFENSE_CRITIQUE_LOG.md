@@ -11,7 +11,8 @@
 | Vòng phản biện | Systems / ML-Infra | Academic / IMRaD | Defense / Slides & Demo | Trạng thái tổng thể |
 | :--- | :---: | :---: | :---: | :--- |
 | **Vòng 1 (Initial Full Audit)** | 12 phát hiện (`S-C1..S-C12`) | 12 phát hiện (`A-C1..A-C12`) | 14 phát hiện (`D-C1..D-C14`) | Đã khắc phục 38/38 trong Wave 1–3 (`fbed10e`..`acf9cff`) |
-| **Vòng 2 (Re-Defense Audit)** | 2 nghiêm trọng, 2 trung bình, 2 nhỏ (`S2-C1..S2-C6`) | 0 nghiêm trọng, 3 trung bình, 1 nhỏ (`A2-C1..A2-C4`) | **0 nghiêm trọng, 0 trung bình**, 4 nhỏ (`D2-C1..D2-C4`) — **APPROVED FOR DEFENSE** | Đã khắc phục toàn bộ 14/14 (`b70850c`, `dc0dc1a` + Round-2 deliverables) |
+| **Vòng 2 (Re-Defense Audit)** | 2 nghiêm trọng, 2 trung bình, 2 nhỏ (`S2-C1..S2-C6`) | 0 nghiêm trọng, 3 trung bình, 1 nhỏ (`A2-C1..A2-C4`) | **0 nghiêm trọng, 0 trung bình**, 4 nhỏ (`D2-C1..D2-C4`) — **APPROVED FOR DEFENSE** | Đã khắc phục toàn bộ 14/14 (`b70850c`, `dc0dc1a`, `0c01280`, `29cbb2a`) |
+| **Vòng 3 & Nâng cấp A100-40GB** | **APPROVED FOR DEFENSE** + Nâng cấp A100 `7B+3B BF16` | **APPROVED FOR DEFENSE** + Kiểm duyệt lại 9 hình A100 | **APPROVED FOR DEFENSE** + Biên dịch `--strict` A100 | Hoàn tất nâng cấp Colab Pro+ **`NVIDIA A100-SXM4-40GB`** (`7819725`, `23648a3`, `6cd553c` + deliverables cuối) |
 
 ---
 
@@ -84,4 +85,18 @@
 | `D2-C1` | Nhỏ | Nhãn chú thích đường `y = x` trên đồ thị SVG Tab 1 E3b bị cắt nhẹ sát mép phải | Neo `text-anchor="end"` tại biên `W - padR` trong `demo/build_demo.py` |
 | `D2-C2` | Nhỏ | Nhãn dropdown Tab 3 Demo ghi `10 GB/s` thay vì băng thông thực `5 GB/s` của hồ sơ `congested_pcie` | Gắn động `transfer_bw_gbps` từ `exp_e5_scheduling.json` vào nhãn dropdown (`5 GB/s`) |
 | `D2-C3` | Nhỏ | Thư mục nộp bài `09/` cần có đủ bản `Slide_Mooncake_IMRaD_Nhom09.pdf` như mô tả trong `README.md` | Đóng gói đầy đủ 5 tệp chuẩn trong `09/` (`.docx`, `.pdf`, `.pptx`, `Slide_*.pdf`, `GitHub_Link_Nhom09.txt`, không chứa mã nguồn) |
-| `D2-C4` | Nhỏ | Lệch làm tròn `0,1` đơn vị do quy tắc round-half-to-even của IEEE float (`147,3` vs `147,4%`; `6,62` vs `6,63 GB/s`) | Chuẩn hóa hàm làm tròn `ROUND_HALF_UP` (Python `Decimal` + JS `roundHalfUp`) thống nhất 100% giữa Báo cáo, Slide, Demo, `README.md` và `QA_DEFENSE_PLAYBOOK.md` |
+| `D2-C4` | Nhỏ | Lệch làm tròn `0,1` đơn vị do quy tắc round-half-to-even của IEEE float (`147,3` vs `147,4%`) | Chuẩn hóa hàm làm tròn `ROUND_HALF_UP` (Python `Decimal` + JS `roundHalfUp`) thống nhất 100% giữa Báo cáo, Slide, Demo, `README.md` và `QA_DEFENSE_PLAYBOOK.md` (`0c01280`, `29cbb2a`) |
+
+---
+
+## Phần III. Vòng 3 Sign-Off & Nâng cấp Phần cứng Lên Google Colab Pro+ `NVIDIA A100-SXM4-40GB`
+
+Sau khi cả ba phản biện viên độc lập (*Systems*, *Academic*, *Defense*) đồng thuận **`APPROVED FOR DEFENSE`** ở Vòng 3 trên bản nguyên mẫu cục bộ ban đầu (`GTX 1650 4 GB`, `Qwen2.5-0.5B`), nhóm đã nâng cấp toàn bộ Tầng 1 và Tầng 2 lên phần cứng máy chủ **Google Colab Pro+ `NVIDIA A100-SXM4-40GB`** (`39,49 GB` VRAM, Ampere `SM 8.0`, native `bfloat16` Tensor Cores, `83,47 GB` CPU RAM) nhằm loại bỏ hoàn toàn giới hạn VRAM 4 GB và độ phân giải SNR thấp ở E2b:
+
+| Hạng mục nâng cấp A100-40GB | Chi tiết kỹ thuật & Kết quả xác thực (`9/9` directional matches, `16/16` `pytest` PASS) | Commit |
+| :--- | :--- | :---: |
+| **Tầng 1 GPU thật (`Qwen2.5-7B` + `3B` BF16)** | Đo trực tiếp `411,5 s` trên `NVIDIA A100-SXM4-40GB`: `0/30` OOM tới `L=16.384` cho cả 7B (`56,0 KiB/tok`, `L=28`) và 3B (`36,0 KiB/tok`, `L=36`); Decode phẳng `31,42 → 30,51 ms` (`2.098 tok/s` @ `B=64`, **`MAPE = 2,14%`**); Pinned PCIe **`12,34 / 13,19 GB/s`** (**`2,66×`** Pageable, `B_min = 1,10 GB/s`, headroom `11,27×`); Layer-wise SNR cao **`27,53–28,00× ≤ 28`** lớp (`ε_pipe = 0,95 ms`); TBT P99 **`631,0 → 31,6 ms`** (`19,99×`, Chunked-512 `97,1 ms`); E3b hit sâu ≥ 25% nhanh **`6,74×`** (`482,3 → 71,6 ms`). | `7819725` |
+| **Cổng E1 Flat-Decode MAPE & E7 Eq. (6) VRAM-Aware** | Bổ sung cổng kiểm định `decode_mape_pct <= 10%` cho đường cong decode phẳng (giải thích đúng `R² = 0,5405` khi `SS_tot` siêu nhỏ trên A100) và tích hợp dự phóng ngân sách KV VRAM Công thức (6) vào `Predictive-ER` (`38P+8D`: **`2.226 → 2.400 → 2.206`**, vượt cả `Naive-ER` bị quá tải VRAM, tiết kiệm **`17,88%`** công prefill). | `23648a3` |
+| **Tầng 2 Full 8-Seed & 9 Hình A100 (300 DPI)** | Chạy đầy đủ không `--fast` toàn bộ 3 dấu vết FAST '25 trên tham số A100-40GB (`E5 conversation` Proposal C thắng `2,48 → 2,44 s`, `p = 1,36×10⁻⁹`; `E6c A100` `79,3% < 89,6% < 100,0%`, `+26,5%`; `BW A100` điểm uốn `B_min = 1,10 GB/s`: `2,98 → 1,49 → 1,48 s`), tinh chỉnh nhãn 4 hình theo thang A100 (`fig1`, `fig3`, `fig4`, `fig5`/`slide_fig8`) và kiểm duyệt thị giác 9/9 hình sạch lỗi. | `6cd553c`, `4ee799d` |
+| **Biên dịch `--strict` A100 & Đóng gói `09/`** | Tái biên dịch toàn bộ Báo cáo IMRaD (`.docx`/`.pdf`), 11 Slide (`.pptx`/`.pdf`), Demo HTML 0-CDN, `README.md`, `QA_DEFENSE_PLAYBOOK.md` và đồng bộ 5 tệp SHA-256 trong `09/` hoàn toàn từ dữ liệu thực A100-40GB. | Final A100 deliverables |
+

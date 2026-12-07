@@ -172,6 +172,25 @@ class HardwareProfile:
             return 256.0
         return max(1.0, (limit_ms - self.decode_d0_ms) / slope)
 
+    def max_decode_batch_effective(
+        self,
+        avg_in_tokens: float,
+        avg_out_tokens: float = 182.0,
+        tbt_limit_s: float | None = None,
+    ) -> tuple[float, float]:
+        """Effective per-node decode batch capacity min(B_tbt, B_vram) and operating TBT (s).
+
+        Honors BOTH TBT SLO (Eq. 7) and physical KV VRAM capacity (Eq. 6), crucial for
+        high-HBM-bandwidth GPUs like A100-SXM4-40GB where flat decode TBT hits VRAM first.
+        """
+        b_tbt = self.max_decode_batch_for_tbt(avg_in_tokens, tbt_limit_s)
+        req_kv_b = max(1.0, (avg_in_tokens + avg_out_tokens) * self.kv_bytes_per_token)
+        b_vram = max(1.0, self.node_vram_kv_bytes / req_kv_b)
+        eff_b = min(b_tbt, b_vram)
+        tbt_lim = self.tbt_slo_s if tbt_limit_s is None else tbt_limit_s
+        eff_tbt = min(tbt_lim, self.decode_tbt_s(eff_b, avg_in_tokens))
+        return eff_b, max(1e-4, eff_tbt)
+
     def clone(self, **overrides: Any) -> "HardwareProfile":
         data = dict(self.__dict__)
         data.update(overrides)
@@ -1386,36 +1405,57 @@ def _simulate_disaggregated(
                 est_departures = min(float(active_total), mu_dep * horizon_s)
                 surv = max(0.0, 1.0 - est_departures / max(1.0, float(active_total)))
 
-                # Exact TBT-aware cluster water-filling of inflight prefills arriving by t_future:
+                # Exact TBT + VRAM (Eq. 6 & Eq. 7) cluster water-filling of inflight prefills arriving by t_future:
                 rem_n = [float(len(dn.active)) * surv for dn in d_nodes]
                 rem_ctx = [
                     sum(r.input_length + (r.output_length - r.rem_tokens) for r in dn.active) * surv
                     for dn in d_nodes
                 ]
+                rem_kv = [dn.active_kv_bytes * surv for dn in d_nodes]
+                vram_lim_b = cfg.er_tbt_guard * hw.node_vram_kv_bytes
+                tbt_lim_s = cfg.er_tbt_guard * tbt_slo
+
                 for pf_end, _, ctx_l in committed_inflight:
                     if pf_end <= t_future:
-                        best_j = 0
+                        inf_kv_b = (ctx_l + mean_out_tok) * hw.kv_bytes_per_token
+                        best_j = -1
                         best_j_tbt = float("inf")
                         for j in range(n_d):
+                            if (rem_kv[j] + inf_kv_b) > hw.node_vram_kv_bytes:
+                                continue
                             nj = rem_n[j] + 1.0
                             cj = (rem_ctx[j] + ctx_l) / nj
                             tj = hw.decode_tbt_s(nj, cj)
                             if tj < best_j_tbt:
                                 best_j_tbt = tj
                                 best_j = j
+                        if best_j < 0:
+                            # An inflight request that cannot fit in any decode node's VRAM will be
+                            # late-rejected at decode and cannot physically push VRAM past capacity!
+                            continue
                         rem_n[best_j] += 1.0
                         rem_ctx[best_j] += ctx_l
+                        rem_kv[best_j] += inf_kv_b
 
-                # Check minimum projected TBT for THIS request across all decode nodes
-                proj_tbt = min(
-                    hw.decode_tbt_s(rem_n[j] + 1.0, (rem_ctx[j] + req.input_length) / (rem_n[j] + 1.0))
-                    for j in range(n_d)
-                )
+                # Check whether ANY decode node satisfies BOTH projected VRAM (Eq. 6) and TBT SLO (Eq. 7)
+                # (uses causal online mean_out_tok — zero peeking at req.output_length!)
+                req_est_kv_b = (req.input_length + mean_out_tok) * hw.kv_bytes_per_token
+                proj_tbt = float("inf")
+                vram_feasible = False
+                for j in range(n_d):
+                    if (rem_kv[j] + req_est_kv_b) <= vram_lim_b:
+                        vram_feasible = True
+                        cand_tbt = hw.decode_tbt_s(
+                            rem_n[j] + 1.0, (rem_ctx[j] + req.input_length) / (rem_n[j] + 1.0)
+                        )
+                        if cand_tbt < proj_tbt:
+                            proj_tbt = cand_tbt
 
-                if chosen_ttft_s > ttft_slo or proj_tbt > (cfg.er_tbt_guard * tbt_slo):
+                if chosen_ttft_s > ttft_slo or (not vram_feasible) or proj_tbt > tbt_lim_s:
                     n_rejected_early += 1
                     if cfg.return_per_request:
-                        rejected_records.append((req.req_id, t_arr, chosen_ttft_s, proj_tbt, False, True))
+                        rec_tbt = proj_tbt if math.isfinite(proj_tbt) else tbt_lim_s
+                        rejected_records.append((req.req_id, t_arr, chosen_ttft_s, rec_tbt, False, True))
                     if rej_bin is not None:
                         b_idx = int(t_arr // cfg.timeseries_bin_s)
                         if 0 <= b_idx < len(rej_bin):

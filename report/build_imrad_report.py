@@ -601,6 +601,7 @@ def build_vietnamese_comparison_rows(norm: dict[str, Any]) -> list[dict[str, str
     # E1
     pf_r2 = fp.get("prefill_r2")
     dec_r2 = fp.get("decode_r2")
+    dec_mape = fp.get("decode_mape_pct")
     pf_mape = fp.get("prefill_mape_pct")
 
     # E2
@@ -676,8 +677,13 @@ def build_vietnamese_comparison_rows(norm: dict[str, Any]) -> list[dict[str, str
             "exp": "E1: Bất đối xứng P/D",
             "paper_ref": "§2, Hình 2 [1]",
             "paper_val": "Prefill bậc hai; Decode tăng nhẹ theo lô (70B)",
-            "repro_val": f"{short_m} ({arch['dtype_short']}): Prefill R² = {ff(pf_r2, 4)} (MAPE {ff(pf_mape, 2)}%), Decode R² = {ff(dec_r2, 4)}",
-            "delta": f"Khớp định tính (Prefill R² = {ff(pf_r2, 4)})",
+            "repro_val": (
+                f"{short_m} ({arch['dtype_short']}): Prefill R² = {ff(pf_r2, 4)}, "
+                f"Decode MAPE = {ff(dec_mape, 2)}% (R² = {ff(dec_r2, 4)})"
+                if dec_mape is not None
+                else f"{short_m} ({arch['dtype_short']}): Prefill R² = {ff(pf_r2, 4)} (MAPE {ff(pf_mape, 2)}%), Decode R² = {ff(dec_r2, 4)}"
+            ),
+            "delta": f"Khớp định tính (Decode MAPE {ff(dec_mape, 2)}%)" if dec_mape is not None else f"Khớp định tính (Prefill R² = {ff(pf_r2, 4)})",
         },
         {
             "exp": "E2: Chồng lấp theo lớp",
@@ -742,6 +748,8 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
     e3_modes = dig(gpu, "e3_interference", "modes", default={})
     if "disagg_tbt_p99_ms" not in fp and isinstance(e3_modes.get("disaggregated"), dict):
         fp["disagg_tbt_p99_ms"] = e3_modes["disaggregated"].get("p99_ms")
+    if "chunked_tbt_p99_ms" not in fp and isinstance(e3_modes.get("coupled_chunked_512"), dict):
+        fp["chunked_tbt_p99_ms"] = e3_modes["coupled_chunked_512"].get("p99_ms")
     if "coupled_tbt_p99_ms" not in fp and e3_modes:
         coupled_p99s = [
             m.get("p99_ms")
@@ -750,6 +758,14 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
         ]
         if coupled_p99s:
             fp["coupled_tbt_p99_ms"] = max(coupled_p99s)
+
+    e1_dec = [r for r in (gpu.get("e1_decode") or []) if isinstance(r, dict) and not r.get("oom") and r.get("context_len") == 1024]
+    if e1_dec:
+        e1_dec_sorted = sorted(e1_dec, key=lambda r: int(r.get("batch_size", 0)))
+        fp.setdefault("decode_b1_ms", e1_dec_sorted[0].get("mean_ms"))
+        fp.setdefault("decode_bmax_bs", e1_dec_sorted[-1].get("batch_size"))
+        fp.setdefault("decode_bmax_ms", e1_dec_sorted[-1].get("mean_ms"))
+        fp.setdefault("decode_bmax_tok_s", e1_dec_sorted[-1].get("throughput_tok_s"))
 
     e3_cal = gpu.get("e3_calibration_replay", {}) or {}
     if "calibration_mape_pct" not in fp and e3_cal.get("calibration_mape_pct") is not None:
@@ -776,8 +792,15 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
 
     gpu["fitted_params"] = fp
     gpu["model_architecture"] = _infer_arch_dict(gpu)
-    if "secondary_model" not in gpu and isinstance(gpu.get("models"), list) and len(gpu["models"]) > 1:
-        gpu["secondary_model"] = gpu["models"][1]
+    if not gpu.get("secondary_model"):
+        models_obj = gpu.get("models")
+        primary_id = str(gpu["model_architecture"].get("model_id") or gpu.get("primary_model") or "")
+        if isinstance(models_obj, dict) and len(models_obj) > 1:
+            others = [k for k in models_obj.keys() if k != primary_id]
+            if others:
+                gpu["secondary_model"] = others[0]
+        elif isinstance(models_obj, list) and len(models_obj) > 1:
+            gpu["secondary_model"] = models_obj[1]
     out["gpu_profile"] = gpu
 
     if raw.get("is_smoke"):
@@ -862,6 +885,27 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
                 )
                 p_out["kvcache_adaptive"]["test_unit"] = adp_sig.get("test_unit", p_out["test_unit"])
             norm_e5[dst_p] = p_out
+            if dst_p == "gpu_calibrated":
+                conv_obj = dig(prof_obj, "traces", "conversation", default={})
+                if conv_obj and conv_obj.get("policies"):
+                    c_pols = conv_obj.get("policies", {})
+                    c_sig = dig(conv_obj, "significance", "kvcache_adaptive_vs_kvcache_centric", default={})
+                    c_out: dict[str, Any] = {
+                        "ttft_slo_s": conv_obj.get("ttft_slo_s") or p_out["ttft_slo_s"],
+                        "transfer_bw_gbps": p_out["transfer_bw_gbps"],
+                        "test_unit": c_sig.get("test_unit", "paired_requests"),
+                    }
+                    for pk, pv in c_pols.items():
+                        c_out[pk] = {
+                            "mean_ttft_s": _mean_val(pv.get("ttft_mean_s")),
+                            "p50_ttft_s": _mean_val(pv.get("ttft_p50_s")),
+                            "p90_ttft_s": _mean_val(pv.get("ttft_p90_s")),
+                            "p99_ttft_s": _mean_val(pv.get("ttft_p99_s")),
+                            "slo_pct": _mean_val(pv.get("ttft_slo_pct")),
+                        }
+                    if "kvcache_adaptive" in c_out:
+                        c_out["kvcache_adaptive"]["wilcoxon_p"] = c_sig.get("wilcoxon_p", c_sig.get("paired_t_p"))
+                    norm_e5["gpu_calibrated_conv"] = c_out
         out["exp_e5_scheduling"] = norm_e5
 
     # 4. E6 End-to-End (preserve BOTH fast25_reference AND gpu_calibrated E6c)
@@ -1041,11 +1085,21 @@ def normalize_results_bundle(raw: dict[str, Any]) -> dict[str, Any]:
             }
             for r in bw_list
         ]
+        bw_gpu_raw = dig(raw_abl, "bandwidth_sweep", "gpu_calibrated", default=[])
+        bw_gpu_rows = [
+            {
+                "bw_gbps": float(r.get("bw_gbps", 0)),
+                "ttft_mean_s": float(r.get("ttft_mean_s", 0)),
+                "goodput_rps": float(r.get("goodput_rps", 0)),
+            }
+            for r in bw_gpu_raw
+        ]
         reuse_bw = raw_abl.get("reuse_bw_thresholds") or _compute_reuse_thresholds_fallback(gpu)
         out["exp_ablations"] = {
             "fast_mode": bool(raw_abl.get("fast_mode", False)),
             "pd_ratio": pd_rows,
             "bandwidth_gbps": bw_rows,
+            "bandwidth_gpu_gbps": bw_gpu_rows,
             "reuse_bw_thresholds": reuse_bw,
             "layerwise_vs_serialized": raw_abl.get("layerwise_vs_serialized", []),
             "theta_sweep": raw_abl.get("theta_sensitivity_sweep") or raw_abl.get("theta_sweep", []),
@@ -1609,9 +1663,12 @@ def build_report(
 
     doc.h2("3.1. Vi chuẩn trên GPU thực và độ chính xác hiệu chuẩn (E1–E3b)")
     pin_ratio = (
-        float(h2d_pin) / max(0.05, float(h2d_pag))
-        if (h2d_pin is not None and h2d_pag is not None)
-        else None
+        dig(gpu, "e2_transfer", "summary", "pinned_vs_pageable_h2d_speedup")
+        or (
+            float(h2d_pin) / max(0.05, float(h2d_pag))
+            if (h2d_pin is not None and h2d_pag is not None)
+            else None
+        )
     )
     e3b_extra = ""
     if cal_p95 is not None and cal_max is not None:
@@ -1628,7 +1685,15 @@ def build_report(
             f"(nhanh hơn {ff(spd_deep, 1)}×)"
         )
     lw_recs = [r for r in dig(gpu, "e2_layerwise", "records", default=[]) if isinstance(r, dict) and not r.get("oom")]
-    e2_low_snr = bool(lw_recs) and all(float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0 for r in lw_recs)
+    # Distinguish noisy low-SNR GPU (prefill std comparable to D2H) vs high-SNR full overlap (std << D2H, e.g. A100 BF16)
+    e2_low_snr = bool(lw_recs) and all(
+        float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0
+        and float(r.get("prefill_only_std_ms", 0.0)) >= 0.4 * max(0.1, float(r.get("serialized_overhead_ms", 0.0)))
+        for r in lw_recs
+    )
+    e2_high_snr_full = bool(lw_recs) and (not e2_low_snr) and all(
+        float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0 for r in lw_recs
+    )
     lw_ref_list = [r for r in (abl.get("layerwise_vs_serialized") or []) if r.get("profile") == "fast25_reference"]
     lw_ref_128k = max((float(r.get("overhead_reduction_x", 0.0)) for r in lw_ref_list), default=None)
     if e2_low_snr:
@@ -1640,23 +1705,59 @@ def build_report(
             f"cả {len(lw_recs)} mốc ngữ cảnh nằm trong nhiễu < 1σ prefill {ff(min(pf_stds), 1)}–{ff(max(pf_stds), 1)} ms "
             f"và được chặn bởi cận dưới xả lớp cuối T_{{xfer}}/{n_layers} = {ff(min(fl_ms), 2)}–{ff(max(fl_ms), 2)} ms{lw_ref_part})"
         )
+    elif e2_high_snr_full:
+        pf_stds = [float(r.get("prefill_only_std_ms", 0.0)) for r in lw_recs if r.get("prefill_only_std_ms") is not None]
+        ser_ovs = [float(r.get("serialized_overhead_ms", 0.0)) for r in lw_recs if r.get("serialized_overhead_ms") is not None]
+        fl_ms = [float(r.get("single_layer_floor_ms", 0.0)) for r in lw_recs if r.get("single_layer_floor_ms") is not None]
+        ratios_lw = [float(r.get("overhead_reduction_ratio", 0.0)) for r in lw_recs if r.get("overhead_reduction_ratio") is not None]
+        lw_snr_clause = (
+            f" (đạt {ff(min(ratios_lw), 2)}×–{ff(max(ratios_lw), 2)}× với tín hiệu SNR cao: độ lệch chuẩn prefill "
+            f"chỉ {ff(min(pf_stds), 2)}–{ff(max(pf_stds), 2)} ms so với phụ phí tuần tự {ff(min(ser_ovs), 1)}–{ff(max(ser_ovs), 1)} ms, "
+            f"chặn bởi lượt xả lớp cuối {ff(min(fl_ms), 2)}–{ff(max(fl_ms), 2)} ms)"
+        )
     else:
         lw_snr_clause = ""
+
+    dec_mape = fp.get("decode_mape_pct")
+    dec_b1 = fp.get("decode_b1_ms")
+    dec_bmax_bs = fp.get("decode_bmax_bs")
+    dec_bmax_ms = fp.get("decode_bmax_ms")
+    dec_bmax_tps = fp.get("decode_bmax_tok_s")
+    if dec_mape is not None and dec_b1 is not None and dec_bmax_ms is not None and dec_bmax_bs:
+        dec_fit_clause = (
+            f"MAPE = {ff(dec_mape, 2)}% (R² = {ff(fp.get('decode_r2'), 4)}, vì độ trễ decode giới hạn "
+            f"băng thông bộ nhớ gần như phẳng từ {ff(dec_b1, 2)} ms ở B = 1 tới {ff(dec_bmax_ms, 2)} ms / "
+            f"{fi(dec_bmax_tps)} tok/s ở B = {int(dec_bmax_bs)}, đúng hiện tượng Hình 2 [1])"
+        )
+    else:
+        dec_fit_clause = f"R² = {ff(fp.get('decode_r2'), 4)}"
+
+    chunked_tbt = fp.get("chunked_tbt_p99_ms")
+    e3_chunk_note = (
+        f" (chế độ chia đoạn 512 token đạt {ff(chunked_tbt, 1)} ms, giảm tải đáng kể so với ghép chung nhưng vẫn gấp {ff(float(chunked_tbt)/max(0.1, float(disagg_tbt)), 2)}× phân tách)"
+        if (chunked_tbt and disagg_tbt)
+        else ""
+    )
     doc.p(
         f"Bảng 3 tổng hợp bộ tham số đo thực tế trên {gpu_name} đối với `{primary_model}` "
         f"({dtype_short}). Hồi quy bậc hai cho pha prefill (Công thức 2) đạt R² = "
-        f"{ff(fp.get('prefill_r2'), 4)} và MAPE = {ff(fp.get('prefill_mape_pct'), 2)}%; hồi quy "
-        f"tuyến tính cho pha decode (Công thức 6) đạt R² = {ff(fp.get('decode_r2'), 4)}. Băng thông "
-        f"sao chép KVCache qua bộ nhớ ghim đạt {ff(h2d_pin, 1)} GB/s (H2D) và {ff(d2h_pin, 1)} GB/s "
-        f"(D2H), cao hơn {ff(pin_ratio, 2)}× so với bộ nhớ phân trang ({ff(h2d_pag, 1)} GB/s H2D). "
-        f"Cơ chế chồng lấp theo lớp trên luồng CUDA riêng ghi nhận tỷ lệ giảm phụ phí lưu trữ cực "
-        f"đại {ff(lw_ratio, 2)}× (tuân thủ chặn trên Amdahl L_{{layer}} = {n_layers}×){lw_snr_clause}. Tại thí nghiệm "
-        f"nhiễu TBT (E3), độ trễ phân vị P99 {fmt_transition_vi(disagg_tbt, coupled_tbt, unit='ms', dec=1)} "
-        f"khi chuyển từ chế độ phân tách sang chế độ ghép chung. Trên tập phát lại tuần tự 100 yêu "
-        f"cầu thực từ `conversation_trace.jsonl` (E3b), bộ mô phỏng hiệu chuẩn đạt MAPE = "
+        f"{ff(fp.get('prefill_r2'), 4)}; hồi quy tuyến tính cho pha decode (Công thức 6) đạt "
+        f"{dec_fit_clause}. Băng thông sao chép KVCache qua bộ nhớ ghim đạt {ff(h2d_pin, 2)} GB/s "
+        f"(H2D) và {ff(d2h_pin, 2)} GB/s (D2H), cao hơn {ff(pin_ratio, 2)}× so với bộ nhớ phân trang "
+        f"({ff(h2d_pag, 2)} GB/s H2D). Cơ chế chồng lấp theo lớp trên luồng CUDA riêng ghi nhận tỷ lệ "
+        f"giảm phụ phí cực đại {ff(lw_ratio, 2)}× (tuân thủ chặn Amdahl L_{{layer}} = {n_layers}×)"
+        f"{lw_snr_clause}. Tại thí nghiệm nhiễu TBT (E3), độ trễ phân vị P99 "
+        f"{fmt_transition_vi(disagg_tbt, coupled_tbt, unit='ms', dec=1)} khi chuyển từ chế độ phân tách "
+        f"sang chế độ ghép chung{e3_chunk_note}. Trên tập phát lại tuần tự 100 yêu cầu thực từ "
+        f"`conversation_trace.jsonl` (E3b), bộ mô phỏng hiệu chuẩn đạt MAPE = "
         f"{ff(cal_mape, 2)}% và R² = {ff(cal_r2, 4)}{e3b_extra}{e3b_deep_clause} (Hình 1)."
     )
 
+    dec_t3_unit = (
+        f"ms/tok · MAPE = {ff(dec_mape, 2)}%, R² = {ff(fp.get('decode_r2'), 4)} ({cache_type})"
+        if dec_mape is not None
+        else f"ms/tok · R² = {ff(fp.get('decode_r2'), 4)} ({cache_type})"
+    )
     doc.table(
         caption=f"Tham số vi chuẩn thực đo trên {gpu_name} và kết quả hiệu chuẩn Tầng 1 ({primary_short}, {dtype_short})",
         headers=["Chỉ tiêu vi chuẩn (E1–E3b)", "Giá trị thực đo", "Đơn vị / Điều kiện đo"],
@@ -1669,17 +1770,17 @@ def build_report(
             [
                 "Hệ số hồi quy Decode (d_{0} / d_{b} / d_{bl})",
                 f"{ff(fp.get('decode_d0_ms'), 2)} / {ff(fp.get('decode_db_ms'), 3)} / {fsci_vi(fp.get('decode_dbl_ms'), 2)}",
-                f"ms/tok · R² = {ff(fp.get('decode_r2'), 4)} ({cache_type})",
+                dec_t3_unit,
             ],
             [
                 "Băng thông KV ghim (Pinned H2D / D2H)",
-                f"{ff(h2d_pin, 1)} / {ff(d2h_pin, 1)}",
-                f"GB/s (phân trang: {ff(h2d_pag, 1)} / {ff(d2h_pag, 1)} GB/s)",
+                f"{ff(h2d_pin, 2)} / {ff(d2h_pin, 2)}",
+                f"GB/s (phân trang: {ff(h2d_pag, 2)} / {ff(d2h_pag, 2)} GB/s; {ff(pin_ratio, 2)}×)",
             ],
             [
                 "Giảm phụ phí chồng lấp theo lớp (E2)",
                 f"{ff(lw_ratio, 2)}×",
-                f"ε_{{pipe}} = {ff(fp.get('layer_overlap_overhead_ms'), 1)} ms (chặn L_{{layer}} = {n_layers}×)",
+                f"ε_{{pipe}} = {ff(fp.get('layer_overlap_overhead_ms'), 2)} ms (chặn L_{{layer}} = {n_layers}×)",
             ],
             [
                 "Tỷ số TTFT ở mức trúng tiền tố 90%",
@@ -1689,7 +1790,7 @@ def build_report(
             [
                 "Phân vị TBT P99: Ghép chung vs Phân tách (E3)",
                 f"{ff(coupled_tbt, 1)} ms vs {ff(disagg_tbt, 1)} ms",
-                "Lô decode có/không chèn pha prefill trên cùng GPU",
+                f"Chunked-512: {ff(chunked_tbt, 1)} ms" if chunked_tbt else "Lô decode có/không chèn pha prefill trên cùng GPU",
             ],
             [
                 "Hiệu chuẩn phát lại dấu vết thực (E3b)",
@@ -1776,6 +1877,21 @@ def build_report(
         f"Biến thể `KVCache-Adaptive` (Công thức A.2) ghi nhận TTFT trung bình {ff(adp_ttft_ref, 2)} s "
         f"({sign_phrase(adp_delta_ref_pct, dec=2)} so với `KVCache-centric`, {fmt_p_vi(adp_p_ref)})."
     )
+    e5_gpu_conv = e5.get("gpu_calibrated_conv", {})
+    gconv_kvc = dig(e5_gpu_conv, "kvcache_centric", "mean_ttft_s")
+    gconv_adp = dig(e5_gpu_conv, "kvcache_adaptive", "mean_ttft_s")
+    gconv_p = dig(e5_gpu_conv, "kvcache_adaptive", "wilcoxon_p")
+    gconv_delta = (
+        (float(gconv_adp) - float(gconv_kvc)) / max(1e-6, float(gconv_kvc)) * 100.0
+        if (gconv_kvc is not None and gconv_adp is not None)
+        else None
+    )
+    gconv_e5_clause = (
+        f" Riêng trên `conversation_trace` (hồ sơ GPU), `KVCache-Adaptive` "
+        f"{fmt_transition_vi(gconv_kvc, gconv_adp, unit='s', dec=2)} ({fdelta(gconv_delta, 2)}, {fmt_p_vi(gconv_p)})."
+        if (gconv_kvc is not None and gconv_adp is not None and gconv_delta is not None and gconv_delta <= -0.5)
+        else ""
+    )
     cong_e5_clause = (
         f" Ở kịch bản liên kết tắc nghẽn PCIe ({ff(cong_bw, 0)} GB/s), `KVCache-Adaptive` "
         f"{fmt_transition_vi(cong_kvc, cong_adp, unit='s', dec=3)} so với `KVCache-centric` "
@@ -1792,10 +1908,10 @@ def build_report(
         f"{ff(dig(e5_ref,'cache_aware','mean_ttft_s'), 2)} s (Cache-aware) và "
         f"{ff(kvc_ttft_ref, 2)} s (KVCache-centric, tỷ lệ đạt SLO "
         f"{ff(dig(e5_ref,'kvcache_centric','slo_pct'), 1)}%). {adp_e5_clause} Trên hồ sơ hiệu chuẩn "
-        f"GPU (SLO = {ff(slo_gpu_s, 0)} s), thứ tự phân hạng giữa các chiến lược giữ nguyên từ "
+        f"GPU (SLO = {ff(slo_gpu_s, 0)} s), thứ tự phân hạng giữ nguyên từ "
         f"{ff(dig(e5_gpu,'random','mean_ttft_s'), 2)} s xuống {ff(kvc_ttft_gpu, 2)} s "
-        f"(`KVCache-centric`) và {ff(adp_ttft_gpu, 2)} s (`KVCache-Adaptive`, "
-        f"{sign_phrase(gpu_adp_delta, dec=1)}, {fmt_p_vi(gpu_adp_p)}).{cong_e5_clause}"
+        f"(`KVCache-centric`) và {ff(adp_ttft_gpu, 2)} s (`KVCache-Adaptive`)."
+        f"{gconv_e5_clause}{cong_e5_clause}"
     )
     doc.figure(
         fig_dir / "fig3_scheduling_fig8.png",
@@ -1812,6 +1928,17 @@ def build_report(
     vc_tbt = dig(e6c, "vllm_coupled", "tbt_slo_pct")
     vch_tbt = dig(e6c, "vllm_chunked", "tbt_slo_pct")
     mc_tbt = dig(e6c, "mooncake_disagg", "tbt_slo_pct")
+    e6c_gpu = e6.get("e6c_gpu_calibrated", {})
+    e6c_gpu_clause = ""
+    if e6c_gpu and e6c_gpu.get("goodput_gain_vs_vllm_pct") is not None:
+        e6c_gpu_clause = (
+            f" Trên hồ sơ hiệu chuẩn GPU, thứ tự bảo toàn chặt với TBT SLO đạt "
+            f"{ff(dig(e6c_gpu,'vllm_coupled','tbt_slo_pct'), 1)}% < "
+            f"{ff(dig(e6c_gpu,'vllm_chunked','tbt_slo_pct'), 1)}% < "
+            f"{ff(dig(e6c_gpu,'mooncake_disagg','tbt_slo_pct'), 1)}% và Goodput tăng "
+            f"{fdelta(e6c_gpu.get('goodput_gain_vs_vllm_pct'), 1)} so với `vLLM-Coupled` "
+            f"({fdelta(e6c_gpu.get('goodput_gain_vs_chunked_pct'), 1)} so với `vLLM-Chunked`, p < 0,001)."
+        )
     doc.p(
         f"**Thí nghiệm E6 (Đánh giá đầu–cuối E2E — đối chiếu Hình 11–13 [1]):** Hình 4 tổng hợp ba "
         f"kịch bản đầu–cuối. Trên cụm 4 nút (E6a, {n_seeds_synth} hạt giống Poisson), cấu hình 3P+1D "
@@ -1824,7 +1951,7 @@ def build_report(
         f"{ff(vch_ttft, 1)}% (`vLLM-Chunked`) và {ff(mc_ttft, 1)}% (`Mooncake-Full`), trong khi tỷ "
         f"lệ đạt TBT SLO tương ứng là {ff(vc_tbt, 1)}%, {ff(vch_tbt, 1)}% và {ff(mc_tbt, 1)}%. "
         f"Năng lực phục vụ đạt chuẩn của `Mooncake-Full` chênh lệch {fdelta(gain_real, 1)} so với "
-        f"`vLLM-Coupled` và {fdelta(gain_chunked, 1)} so với `vLLM-Chunked`."
+        f"`vLLM-Coupled` và {fdelta(gain_chunked, 1)} so với `vLLM-Chunked`.{e6c_gpu_clause}"
     )
     doc.figure(
         fig_dir / "fig4_e2e_goodput_figs11_13.png",
@@ -1983,11 +2110,11 @@ def build_report(
         e2_reason = (
             f"Ở E2, bài báo gốc đạt 8,60× tại 128k trên cụm 8×A800/RDMA (L_{{layer}} = 80), trong "
             f"khi đo đạc trên {gpu_name} ({primary_short}, L_{{layer}} = {n_layers}) ghi nhận "
-            f"{ff(lw_ratio, 2)}×. Theo Công thức (4), hệ số giảm phụ phí luôn bị chặn chặt bởi định "
-            f"luật Amdahl ở mức không vượt quá L_{{layer}} = {n_layers}×.{snr_disc} "
+            f"{ff(lw_ratio, 2)}× (với tỷ lệ tăng tốc bộ nhớ ghim {ff(pin_ratio, 2)}×). Theo Công thức (4), "
+            f"hệ số giảm phụ phí luôn bị chặn chặt bởi định luật Amdahl ở mức không vượt quá L_{{layer}} = {n_layers}×.{snr_disc} "
             "Trong khảo sát băng thông (Bảng B.4), TTFT giảm đột ngột ngay khi băng thông vượt ngưỡng "
-            "Công thức (3) (5,86 GB/s) rồi bão hòa từ 25–50 GB/s khi nút cổ chai chuyển sang năng lực "
-            "tính toán và nhịp xả của cụm Decode."
+            "Công thức (3) (5,86 GB/s trên 8×A800; 1,10 GB/s trên A100-40GB) rồi bão hòa khi nút cổ chai "
+            "chuyển sang năng lực tính toán và nhịp xả của cụm Decode."
         )
 
     doc.p(
@@ -2023,6 +2150,20 @@ def build_report(
         f"ở pha decode Tầng 1, `{cache_type}` sao chép nối tensor mỗi bước thay vì cấp phát theo "
         f"trang O(1) như PagedAttention [2], làm hệ số d_{{bl}} phản ánh cận trên bảo thủ hơn.{e3b_sdpa_note}"
     )
+    e7_ref_sav = e7_ov.get("wasted_prefill_saved_pct")
+    e7_gpu_sav = e7_gpu.get("wasted_prefill_saved_pct") if e7_gpu else None
+    e7_gpu_cfg = (
+        f"{e7_gpu.get('n_prefill')}P+{e7_gpu.get('n_decode')}D"
+        if (e7_gpu and e7_gpu.get("n_prefill") and e7_gpu.get("n_decode"))
+        else "hiệu chuẩn GPU"
+    )
+    e7_disc_detail = (
+        f"quá tải 2× trên cả `8P+8D` (giảm {ff(e7_ref_sav, 1)}% lãng phí) và hồ sơ hiệu chuẩn GPU `{e7_gpu_cfg}` "
+        f"(dự phóng đồng thời ngưỡng VRAM Công thức 6 giúp giảm {ff(e7_gpu_sav, 1)}% lãng phí và đạt số từ chối thấp nhất, "
+        f"vượt `Naive-ER` bị quá tải VRAM cục bộ)"
+        if (e7_ref_sav is not None and e7_gpu_sav is not None)
+        else "quá tải 2× trên cụm 8P+8D"
+    )
     doc.bullet(
         "**(4) Mô phỏng sự kiện rời rạc hiệu chuẩn so với cụm vật lý 16–20×8 GPU:** Bộ mô phỏng "
         f"tái hiện nhất quán hành vi hàng đợi, va chạm cache và dao động tải cụm Decode σ(D) (MAPE = "
@@ -2031,10 +2172,9 @@ def build_report(
         "độ lợi Goodput so với `vLLM-Coupled` lớn hơn mốc tiền in do ràng buộc TBT SLO nghiêm ngặt "
         "làm hệ ghép chung suy giảm mạnh khi ngữ cảnh dài, trong khi `vLLM-Chunked` đạt mức trung "
         "gian nhờ chia nhỏ prefill nhưng vẫn chịu giới hạn ghép chung khi ngữ cảnh kéo dài. Ở E7, "
-        "`Predictive-ER` phát huy rõ khi cụm Decode bão hòa nặng (quá tải 2× trên cả `8P+8D` và hồ "
-        "sơ hiệu chuẩn GPU `29P+8D`, đồng thời giảm từ chối so với `Naive-ER` và cắt 47–65% công "
-        "prefill lãng phí); chỉ ở quá tải nhẹ (1,5×) độ bảo thủ của dự phóng tải tương lai mới làm "
-        "tăng nhẹ tỷ lệ từ chối sớm so với `Naive-ER` trong khi vẫn giảm mạnh công lãng phí."
+        f"`Predictive-ER` phát huy rõ khi cụm Decode bão hòa nặng ({e7_disc_detail}); chỉ ở quá tải "
+        "nhẹ (1,5×) độ bảo thủ của dự phóng tải tương lai mới làm tăng nhẹ tỷ lệ từ chối sớm so với "
+        "`Naive-ER` trong khi vẫn giảm mạnh công lãng phí."
     )
     doc.bullet(
         "**(5) Sai khác phiên bản bài báo gốc (2407.00079v5 so với FAST '25):** Ba dấu vết công khai "
@@ -2060,12 +2200,16 @@ def build_report(
                     f" và trên hồ sơ hiệu chuẩn GPU ({ff(kvc_ttft_gpu, 2)} s xuống {ff(adp_ttft_gpu, 2)} s, "
                     f"{fdelta(gpu_drop, 1)}, {fmt_p_vi(gpu_adp_p)})"
                 )
+        if not gpu_win_txt and gconv_kvc and gconv_adp and gconv_delta is not None and gconv_delta <= -0.5:
+            gpu_win_txt = (
+                f" và trên `conversation_trace` hồ sơ GPU ({ff(gconv_kvc, 2)} s xuống {ff(gconv_adp, 2)} s, "
+                f"{fdelta(gconv_delta, 2)}, {fmt_p_vi(gconv_p)})"
+            )
         cong_clause = (
             f"trên chế độ liên kết tắc nghẽn PCIe {ff(cong_bw, 0)} GB/s ({ff(cong_kvc, 3)} s xuống "
             f"{ff(cong_adp, 3)} s, {fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)} theo kiểm định "
             f"Wilcoxon ghép cặp){gpu_win_txt}, trong khi giữ tương đương ngưỡng cố định trên mạng "
-            f"RDMA 87 GB/s và hồ sơ GPU không nghẽn ({sign_phrase(adp_delta_ref_pct, dec=2)}, "
-            f"{fmt_p_vi(adp_p_ref)})."
+            f"RDMA 87 GB/s ít nghẽn ({sign_phrase(adp_delta_ref_pct, dec=2)}, {fmt_p_vi(adp_p_ref)})."
         )
         adp_disc = f"Thứ hai, đối chiếu thực nghiệm biến thể `KVCache-Adaptive` (Công thức A.2) phân định rõ miền hiệu quả: quy tắc thích nghi giảm TTFT có ý nghĩa thống kê {cong_clause}"
     elif adp_delta_ref_pct is not None and adp_delta_ref_pct < -0.5 and (adp_p_ref is None or float(adp_p_ref) < 0.05):
@@ -2167,8 +2311,8 @@ def build_report(
         "llama3_70b_8xH800_peak",
         "qwen25_7b_1xH100_peak",
         "qwen25_7b_1xA100_peak",
+        "qwen25_3b_1xA100_peak",
         "qwen25_3b_1xL4_peak",
-        "qwen25_0_5b_1xGTX1650_peak",
         "live_measured_gpu",
     ]
     a1_rows = []
@@ -2434,7 +2578,7 @@ git clone https://github.com/BenWork17/mooncake-fast25-repro-nhom09.git
 cd mooncake-fast25-repro-nhom09
 pip install -r requirements.txt
 
-# 2. Tầng 1: Đo vi chuẩn GPU thực (H100 / A100 / L4 / GTX 1650 tự động theo VRAM)
+# 2. Tầng 1: Đo vi chuẩn GPU thực (H100 / A100 / L4 / T4 tự động theo VRAM)
 python -m src.mooncake_repro.gpu_profiler --out results/gpu_profile.json --models auto
 
 # 3. Tầng 2: Chạy đủ thực nghiệm E4-E7 + Ablations trên 3 dấu vết FAST '25

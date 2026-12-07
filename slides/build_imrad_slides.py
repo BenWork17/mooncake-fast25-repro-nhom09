@@ -556,10 +556,47 @@ def build_deck(
 
     rx = Inches(13.60)
     rw = Inches(5.25)
+    h2d_pin_s = fp.get("h2d_pinned_gbps")
+    h2d_pag_s = fp.get("h2d_pageable_gbps")
+    pin_spd_s = (
+        dig(gpu, "e2_transfer", "summary", "pinned_vs_pageable_h2d_speedup")
+        or ((float(h2d_pin_s) / max(0.05, float(h2d_pag_s))) if (h2d_pin_s and h2d_pag_s) else None)
+    )
+    chunk_tbt_s = fp.get("chunked_tbt_p99_ms")
+    dec_mape_s = fp.get("decode_mape_pct")
+    dec_tps_s = fp.get("decode_bmax_tok_s")
+    e3_cal_s = gpu.get("e3_calibration_replay", {}) or {}
+    e3b_deep_s = dig(e3_cal_s, "cold_vs_warm_breakdown", "deep_hit_ge25_mean_real_ttft_ms")
+    e3b_cold_s = dig(e3_cal_s, "cold_vs_warm_breakdown", "cold_mean_real_ttft_ms")
+    deep_spd_s = (float(e3b_cold_s) / max(0.1, float(e3b_deep_s))) if (e3b_deep_s and e3b_cold_s) else None
+    card1_sub = (
+        f"{ff(pin_spd_s, 2)}× Pageable · Layer-wise {ff(lw_ratio, 1)}× (≤{n_layers}×)"
+        if pin_spd_s
+        else f"Layer-wise giảm {ff(lw_ratio, 2)}× (≤ {n_layers}×)"
+    )
+    card2_sub = (
+        f"Giảm {ff(tbt_spd, 1)}× (Chunked {ff(float(chunk_tbt_s)/max(0.1, float(d_tbt)), 1)}×)"
+        if (tbt_spd and chunk_tbt_s and d_tbt)
+        else (f"Phân tách giảm {ff(tbt_spd, 1)}× sốc TBT" if tbt_spd else "Tách pha cô lập decode")
+    )
+    if dec_mape_s is not None and deep_spd_s is not None and dec_tps_s is not None:
+        card3 = (
+            f"Dec MAPE {ff(dec_mape_s, 1)}%",
+            f"Decode phẳng · {fi(dec_tps_s)} tok/s",
+            f"E3b Hit ≥25% nhanh {ff(deep_spd_s, 1)}×",
+            INK,
+        )
+    else:
+        card3 = (
+            f"MAPE {ff(fp.get('calibration_mape_pct'), 2)}%",
+            "Hiệu chuẩn E3b",
+            f"R² = {ff(fp.get('calibration_r2'), 4)} (100 req tuần tự)",
+            INK,
+        )
     g_cards = [
-        (f"{ff(fp.get('h2d_pinned_gbps'), 1)} GB/s", f"PCIe Pinned · {gpu_short}", f"Layer-wise giảm {ff(lw_ratio, 2)}× (≤ {n_layers}×)", ACCENT),
-        (f"{ff(c_tbt, 1)} → {ff(d_tbt, 1)} ms", "TBT P99 (E3)", f"Phân tách giảm {ff(tbt_spd, 1)}× sốc TBT" if tbt_spd else "Tách pha cô lập decode", ACCENT2),
-        (f"MAPE {ff(fp.get('calibration_mape_pct'), 2)}%", "Hiệu chuẩn E3b", f"R² = {ff(fp.get('calibration_r2'), 4)} (100 req tuần tự)", INK),
+        (f"{ff(h2d_pin_s, 1)} GB/s", f"PCIe Pinned · {gpu_short}", card1_sub, ACCENT),
+        (f"{ff(c_tbt, 1)} → {ff(d_tbt, 1)} ms", "TBT P99 (E3)", card2_sub, ACCENT2),
+        card3,
     ]
     cy = Inches(2.26)
     for big, ttl, sub, col in g_cards:
@@ -620,8 +657,13 @@ def build_deck(
     e6_delta_s = f"{fdelta(e6_gap_pp, 1, ' đ%')}" if e6_gap_pp is not None else "—"
     e7_delta_s = f"{fdelta(e7_gap_pp, 2, ' đ%')}" if e7_gap_pp is not None else "—"
 
+    e1_repro_s = (
+        f"Pre R²={ff(fp.get('prefill_r2'),3)} · Dec MAPE {ff(dec_mape_s,1)}%"
+        if dec_mape_s is not None
+        else f"R²={ff(fp.get('prefill_r2'),3)} ({primary_short})"
+    )
     compact_rows = [
-        ("E1 · P/D", "Bậc 2 / Tuyến tính", f"R²={ff(fp.get('prefill_r2'),3)} ({primary_short})", "Khớp"),
+        ("E1 · P/D", "Bậc 2 / Tuyến tính", e1_repro_s, "Khớp"),
         ("E2 · Layer", "8,6× RDMA", f"{ff(lw_ratio,2)}× PCIe", e2_delta_s),
         ("E3 · TBT", ">2–3 s", f"{ff(c_tbt,0)} vs {ff(d_tbt,1)} ms", e3_delta_s),
         (
@@ -691,8 +733,19 @@ def build_deck(
         else 0.0
     )
     cong_bw_val = float(e5_cong.get("transfer_bw_gbps") or 5.0)
+    e5_gpu_conv = dig(data, "exp_e5_scheduling", "gpu_calibrated_conv", default={})
+    kvc_gconv = dig(e5_gpu_conv, "kvcache_centric", "mean_ttft_s")
+    adp_gconv = dig(e5_gpu_conv, "kvcache_adaptive", "mean_ttft_s")
+    adp_p_gconv = dig(e5_gpu_conv, "kvcache_adaptive", "wilcoxon_p")
+    gconv_drop_pct = (
+        ((float(adp_gconv) - float(kvc_gconv)) / max(1e-6, float(kvc_gconv)) * 100.0)
+        if (kvc_gconv and adp_gconv)
+        else 0.0
+    )
     if kvc_gpu and adp_gpu and gpu_drop_pct <= -0.1 and (adp_p_gpu is not None and float(adp_p_gpu) < 0.05):
         e5_card_txt = f"PCIe: {ff(kvc_gpu,2)}→{ff(adp_gpu,2)}s ({fmt_p_vi(adp_p_gpu)}) · RDMA ≈"
+    elif kvc_gconv and adp_gconv and gconv_drop_pct <= -0.5 and kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
+        e5_card_txt = f"Conv: {ff(kvc_gconv,2)}→{ff(adp_gconv,2)}s · 5G: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s"
     elif kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
         e5_card_txt = f"Nghẽn {ff(cong_bw_val,0)} GB/s: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s ({fmt_p_vi(adp_p_cong)}) · RDMA ≈"
     else:

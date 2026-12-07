@@ -210,7 +210,14 @@ def _build_payload(data: dict[str, Any]) -> dict[str, Any]:
             "overload_2x": {k: v for k, v in e7_ov.items() if k != "timeseries"},
             "timeseries": ts,
         },
-        "ablations": data.get("exp_ablations", {}),
+        "ablations": {
+            **data.get("exp_ablations", {}),
+            "reuse_bw_thresholds": {
+                k: v
+                for k, v in (dig(data, "exp_ablations", "reuse_bw_thresholds", default={}) or {}).items()
+                if "1650" not in k
+            },
+        },
         "comparison": dig(data, "comparison_vs_paper", "rows", default=[]),
     }
 
@@ -729,13 +736,13 @@ const HW_PRESETS = {
     name: "Colab 1×H100 (50 GB/s PCIe Gen5) · Qwen2.5-7B (c2=36,29)",
     gqa: 7, d: 3584, c1: 4.0, c2: 36.2857, g_peak: 989.0, bw_actual: 50.0, s: 2, layers: 28,
   },
+  a100_7b: {
+    name: "Colab 1×A100-40GB (25 GB/s PCIe Gen4) · Qwen2.5-7B (c2=36,29)",
+    gqa: 7, d: 3584, c1: 4.0, c2: 36.2857, g_peak: 312.0, bw_actual: 25.0, s: 2, layers: 28,
+  },
   l4_3b: {
     name: "Colab 1×L4 (25 GB/s PCIe Gen4) · Qwen2.5-3B (c2=36,75)",
     gqa: 8, d: 2048, c1: 4.0, c2: 36.75, g_peak: 121.0, bw_actual: 25.0, s: 2, layers: 36,
-  },
-  gtx1650_05b: {
-    name: "Local 1×GTX 1650 (11,5 GB/s PCIe Gen3) · Qwen2.5-0.5B (c2=37,14)",
-    gqa: 7, d: 896, c1: 4.0, c2: 37.1429, g_peak: 5.97, bw_actual: 11.5, s: 2, layers: 24,
   },
 };
 

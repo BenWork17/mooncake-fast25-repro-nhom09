@@ -96,9 +96,12 @@ EXPECTED_FIGURES = EXPECTED_PAPER_FIGURES + EXPECTED_SLIDE_FIGURES
 # ---------------------------------------------------------------------------
 
 def _vn(val: float, decimals: int = 1, signed: bool = False) -> str:
-    """Format a number with Vietnamese decimal comma (e.g. 12,4 or +15,8)."""
+    """Format a number with Vietnamese decimal comma (e.g. 12,4 or +15,8), normalizing -0.0 -> 0.0."""
+    v = float(val)
+    if abs(round(v, decimals)) == 0.0:
+        v = 0.0
     fmt = f"{{:{'+' if signed else ''}.{decimals}f}}"
-    return fmt.format(float(val)).replace(".", ",")
+    return fmt.format(v).replace(".", ",")
 
 
 def _vn_tick_fmt(decimals: int = 1) -> FuncFormatter:
@@ -396,12 +399,23 @@ def plot_fig1_gpu_profiling(results_dir: Path, fig_dir: Path) -> Path:
         lat_ratio = float(lats[-1] / max(lats[0], 1e-6))
         tput_ratio = float(tputs[-1] / max(tputs[0], 1e-6))
         ctx_lbl = f"{best_ctx}" if best_ctx < 1024 else f"{best_ctx // 1024}k"
+        dec_r2 = float(fp.get("decode_r2", 0.0))
+        dec_mape = fp.get("decode_mape_pct")
+        fit_tag = (
+            f"MAPE={_vn(float(dec_mape), 1)}%"
+            if (dec_r2 < 0.70 and isinstance(dec_mape, (int, float)))
+            else f"$R^2$={_vn(dec_r2, 3)}"
+        )
+        # Place info box in the cleanest open quadrant: middle-left on ultra-flat A100 decode, bottom-right otherwise
+        flat_decode = float(norm_lat[0]) > 0.75
+        box_xy = (0.04, 0.54) if flat_decode else (0.96, 0.05)
+        box_ha, box_va = ("left", "center") if flat_decode else ("right", "bottom")
         ax.text(
-            0.96, 0.05,
+            box_xy[0], box_xy[1],
             f"$l_{{\\mathrm{{ctx}}}}$ = {ctx_lbl} | b: {bs[0]}→{bs[-1]}\n"
             f"TBT: {_vn(lats[0], 1)}→{_vn(lats[-1], 1)} ms ({_vn(lat_ratio, 2)}×)\n"
-            f"Tput: {_vn(tput_ratio, 1)}× ($R^2$={_vn(fp.get('decode_r2', 0.0), 3)})",
-            transform=ax.transAxes, fontsize=7.8, ha="right", va="bottom",
+            f"Tput: {_vn(tput_ratio, 1)}× ({fit_tag})",
+            transform=ax.transAxes, fontsize=7.8, ha=box_ha, va=box_va,
             bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#D1D5DB", alpha=0.96),
             zorder=6,
         )
@@ -1088,26 +1102,23 @@ def plot_fig4_e2e_goodput_figs11_13(results_dir: Path, fig_dir: Path) -> Path:
         cis = [min(float(g.get("systems", {}).get(sk, {}).get("goodput_rps", {}).get("ci95", 0.0)), max(0.1, v * 0.2)) for (_, g), v in zip(groups, vals)]
         max_gp = max(max_gp, max(vals) if vals else 1.0)
         ax.bar(x + off, vals, w, yerr=cis, capsize=2.5, label=slbl, color=col, hatch=ht, edgecolor="white", zorder=3)
-    ax.set_ylim(0, max_gp * 1.48)
-    group_peaks: list[float] = []
+    ax.set_ylim(0, max_gp * 1.56)
     for gi, (_, g) in enumerate(groups):
         mc_entry = g.get("systems", {}).get("mooncake_10p10d", {}).get("goodput_rps", {})
         mc_v = float(mc_entry.get("mean", 0.0))
         mc_ci = min(float(mc_entry.get("ci95", 0.0)), max(0.1, mc_v * 0.2))
-        group_peaks.append(mc_v + mc_ci)
         gain_p = float(g.get("goodput_gain_vs_vllm_pct", 0.0))
         ax.text(
             x[gi] + w, mc_v + mc_ci + max_gp * 0.04, f"{_vn(gain_p, 1, signed=True)}%",
-            ha="center", va="bottom", fontsize=8.6, fontweight="bold", color=PALETTE["navy"],
+            ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=PALETTE["navy"],
             bbox=dict(boxstyle="round,pad=0.08", facecolor="white", edgecolor="none", alpha=0.90),
         )
     ax.set_xticks(x)
     ax.set_xticklabels([lbl for lbl, _ in groups], fontsize=8.6)
     ax.set_title("(f) E6c: Goodput (toolagent)")
     ax.set_ylabel("Strict Goodput (req/s)")
-    # Place legend on whichever side has shorter bars so '+XX,X%' is NEVER obscured!
-    leg_loc = "upper right" if (len(group_peaks) >= 2 and group_peaks[0] >= group_peaks[1]) else "upper left"
-    ax.legend(loc=leg_loc, fontsize=7.8)
+    # Compact 1-row top legend sits cleanly in open headroom above BOTH groups (A100 or GTX 1650)!
+    ax.legend(loc="upper center", ncol=3, fontsize=7.4, columnspacing=0.65, handlelength=1.35)
 
     return _save_fig(fig, fig_dir / "fig4_e2e_goodput_figs11_13.png")
 
@@ -1242,8 +1253,8 @@ def plot_fig5_early_rejection_fig9(results_dir: Path, fig_dir: Path) -> Path:
         osc = float(pol_d.get("pd_imbalance_std", ts.get("pd_imbalance_std", 0.0)))
         corr = float(pol_d.get("pd_load_corr", ts.get("pd_load_corr", 0.0)))
         ax.text(
-            0.98, 0.07, f"σ(D) = {_vn(osc, 3)} | r(P,D) = {_vn(corr, 2, signed=True)}",
-            transform=ax.transAxes, ha="right", va="bottom", fontsize=8.3, fontweight="bold", color=PALETTE["ink"],
+            0.98, 0.07, f"σ(D) = {_vn(osc, 4)} | r(P,D) = {_vn(corr, 2, signed=True)}",
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=8.2, fontweight="bold", color=PALETTE["ink"],
             bbox=dict(boxstyle="round,pad=0.24", facecolor="white", edgecolor="#D1D5DB", alpha=0.94),
         )
         ax.set_ylim(0, 118)
@@ -1676,11 +1687,12 @@ def plot_slide_fig8_er(results_dir: Path, fig_dir: Path) -> Path:
             ax.set_xlim(0, max(t_min[-1], 0.5))
         osc = float(pd.get("pd_imbalance_std", ts.get("pd_imbalance_std", 0.0)))
         ax.text(
-            0.98, 0.10, f"σ(D) = {_vn(osc, 3)}", transform=ax.transAxes,
-            ha="right", va="bottom", fontsize=11.8, fontweight="bold", color=PALETTE["ink"],
+            0.98, 0.10, f"σ(D) = {_vn(osc, 4)}", transform=ax.transAxes,
+            ha="right", va="bottom", fontsize=11.6, fontweight="bold", color=PALETTE["ink"],
             bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="#D1D5DB", alpha=0.95),
         )
         ax.set_ylim(0, 118)
+        ax.xaxis.set_major_formatter(_vn_tick_fmt(1))
         ax.set_ylabel("Tải (%)")
         ax.set_title(ptitle, fontsize=13.5)
         if row_i == 0:

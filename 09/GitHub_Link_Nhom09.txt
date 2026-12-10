@@ -7,10 +7,12 @@ https://github.com/BenWork17/mooncake-fast25-repro-nhom09
 Đề tài:
 Tái lập thực nghiệm và đánh giá hiệu chuẩn GPU kiến trúc phân tán lấy KVCache làm trung tâm (Mooncake — USENIX FAST '25) cho phục vụ mô hình ngôn ngữ lớn
 
-Thông tin Nhóm 09 (Lớp 22T_Nhat1 — Khoa CNTT, Trường Đại học Bách khoa, ĐHĐN):
-- Sinh viên 1: Phan Gia Bảo — MSSV: 102220265 (50%)
-- Sinh viên 2: Đoàn Công Tuấn Vũ — MSSV: 102220304 (50%)
-- Giảng viên hướng dẫn: TS. Ninh Khánh Duy
+Thông tin Nhóm 09 (Khoa CNTT, Trường Đại học Bách khoa, ĐHĐN):
+- Học phần: Các Hệ Thống Thông Minh (K22)
+- Lớp học phần (Lớp HP): 22Nh15
+- Sinh viên 1: Phan Gia Bảo — MSSV: 102220265 — Lớp SH: 22T_Nhat1 — GitHub ID: @BenWork17 (https://github.com/BenWork17) (50%)
+- Sinh viên 2: Đoàn Công Tuấn Vũ — MSSV: 102220304 — Lớp SH: 22T_Nhat1 — GitHub ID: (đang cập nhật) (50%)
+- Giảng viên hướng dẫn: TS. Ninh Khánh Duy (Trưởng Bộ môn Trí tuệ nhân tạo, Khoa CNTT — DUT)
 
 Ghi chú chia sẻ & kiểm chứng:
 - Kho mã nguồn ở chế độ công khai (Public) và chia sẻ quyền cộng tác với giảng viên hướng dẫn (ninhkhanhduy@gmail.com) trước thời hạn nộp bài (20:00 ngày 13/12).

@@ -2,14 +2,18 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb)
 
-Đồ án cuối kỳ học phần **Các Hệ Thống Thông Minh (K22)** — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT).
-
-- **Bài báo nghiên cứu gốc**: Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award, pp. 155–170; ACM TOS DOI: `10.1145/3773772`), tiền in `arXiv:2407.00079v5`.
-- **Nhóm thực hiện**: **Nhóm 09 — Lớp `22T_Nhat1`**
-  - **Phan Gia Bảo** — MSSV: `102220265`
-  - **Đoàn Công Tuấn Vũ** — MSSV: `102220304`
+- **Tên học phần**: Các Hệ Thống Thông Minh (K22) — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT)
+- **Lớp học phần (Lớp HP)**: `22Nh15`
 - **Giảng viên hướng dẫn**: **TS. Ninh Khánh Duy** (Trưởng Bộ môn Trí tuệ nhân tạo, Khoa CNTT — DUT)
+- **Tên đề tài (Bài báo nghiên cứu gốc)**: Tái lập Thực nghiệm & Hiệu chuẩn GPU Kiến trúc Mooncake — Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award, pp. 155–170; ACM TOS DOI: `10.1145/3773772`; `arXiv:2407.00079v5`)
 - **Kho mã nguồn**: `https://github.com/BenWork17/mooncake-fast25-repro-nhom09`
+
+### Danh sách thành viên Nhóm 09 (kèm GitHub ID để theo dõi đóng góp mã nguồn)
+
+| STT | Họ và tên | MSSV | Lớp SH | GitHub ID | Vai trò chính |
+| :---: | :--- | :---: | :---: | :--- | :--- |
+| 1 | **Phan Gia Bảo** | `102220265` | `22T_Nhat1` | [`@BenWork17`](https://github.com/BenWork17) | Repo, Colab A100 GPU Profiler (E1–E3b), Trace Ingestion, Phương pháp & Hiệu chuẩn |
+| 2 | **Đoàn Công Tuấn Vũ** | `102220304` | `22T_Nhat1` | *(đang cập nhật)* | Bộ mô phỏng phân tách P/D (E4–E7), Ablations, Đối chiếu FAST '25 & Demo tương tác |
 
 ---
 
@@ -126,12 +130,12 @@ Toàn bộ kết quả dưới đây thu trực tiếp từ **Google Colab Pro+ 
 
 ---
 
-## 5. Phân công Nhiệm vụ & Đóng góp Cá nhân (Nhóm 09 — 50% / 50%)
+## 5. Phân công Nhiệm vụ & Đóng góp Cá nhân (Nhóm 09 — Lớp HP `22Nh15` — 50% / 50%)
 
-| Thành viên (MSSV · Lớp) | Phụ trách Mã nguồn & Thực nghiệm | Phụ trách Báo cáo, Slide & Bảo vệ | Tỷ lệ |
+| Thành viên (MSSV · Lớp · GitHub) | Phụ trách Mã nguồn & Thực nghiệm | Phụ trách Báo cáo, Slide & Bảo vệ | Tỷ lệ |
 | :--- | :--- | :--- | :---: |
-| **Phan Gia Bảo**<br>`102220265` · `22T_Nhat1` | Khởi tạo kho GitHub, tích hợp 3 dấu vết FAST '25 & SHA-256; lập trình Tầng 1 `gpu_profiler.py` (`E1–E3b` trên GPU CUDA) và notebook `01_mooncake_colab_experiments.ipynb`; xây dựng trình dựng báo cáo IMRaD OMML (`report/*`). | Viết Mục 1 (Giới thiệu), Mục 2 (Phương pháp & 8 công thức OMML), Mục 3.1 (Vi chuẩn GPU) và Phụ lục C; trình bày **S01–S05 (`00:00–04:35`)** & Demo GitHub/Colab (`1:00`). | **50%** |
-| **Đoàn Công Tuấn Vũ**<br>`102220304` · `22T_Nhat1` | Lập trình Tầng 2 (`paper_benchmarks.py`, `trace_loader.py`, `simulator.py`, `experiments.py` cho `E4–E7` & Ablations); xây dựng `plot_figures.py` (9 hình 300 DPI), bộ kiểm thử `tests/test_mooncake_repro.py` và Demo tương tác ngoại tuyến `demo/build_demo.py`. | Viết Mục 3.2–3.4 (Kết quả `E4–E7` & Bảng đối chiếu bài báo gốc), Mục 4 (Thảo luận & lý giải 5 nguyên nhân Δ), Phụ lục A–B; trình bày **S06–S11 (`04:35–09:25`)** & Demo HTML (`1:30`). | **50%** |
+| **Phan Gia Bảo**<br>`102220265` · `22T_Nhat1`<br>[`@BenWork17`](https://github.com/BenWork17) | Khởi tạo kho GitHub, tích hợp 3 dấu vết FAST '25 & SHA-256; lập trình Tầng 1 `gpu_profiler.py` (`E1–E3b` trên GPU CUDA) và notebook `01_mooncake_colab_experiments.ipynb`; xây dựng trình dựng báo cáo IMRaD OMML (`report/*`). | Viết Mục 1 (Giới thiệu), Mục 2 (Phương pháp & 8 công thức OMML), Mục 3.1 (Vi chuẩn GPU) và Phụ lục C; trình bày **S01–S05 (`00:00–04:35`)** & Demo GitHub/Colab (`1:00`). | **50%** |
+| **Đoàn Công Tuấn Vũ**<br>`102220304` · `22T_Nhat1`<br>*(GitHub đang cập nhật)* | Lập trình Tầng 2 (`paper_benchmarks.py`, `trace_loader.py`, `simulator.py`, `experiments.py` cho `E4–E7` & Ablations); xây dựng `plot_figures.py` (9 hình 300 DPI), bộ kiểm thử `tests/test_mooncake_repro.py` và Demo tương tác ngoại tuyến `demo/build_demo.py`. | Viết Mục 3.2–3.4 (Kết quả `E4–E7` & Bảng đối chiếu bài báo gốc), Mục 4 (Thảo luận & lý giải 5 nguyên nhân Δ), Phụ lục A–B; trình bày **S06–S11 (`04:35–09:25`)** & Demo HTML (`1:30`). | **50%** |
 
 ---
 

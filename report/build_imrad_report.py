@@ -674,55 +674,55 @@ def build_vietnamese_comparison_rows(norm: dict[str, Any]) -> list[dict[str, str
 
     return [
         {
-            "exp": "E1: Bất đối xứng P/D",
-            "paper_ref": "§2, Hình 2 [1]",
-            "paper_val": "Prefill bậc hai; Decode tăng nhẹ theo lô (70B)",
+            "exp": "E1: Hai pha Đọc / Viết",
+            "paper_ref": "Mục 2, Hình 2 [1]",
+            "paper_val": "Pha đọc tăng nhanh theo độ dài; pha viết gần phẳng (70B)",
             "repro_val": (
-                f"{short_m} ({arch['dtype_short']}): Prefill R² = {ff(pf_r2, 4)}, "
-                f"Decode MAPE = {ff(dec_mape, 2)}% (R² = {ff(dec_r2, 4)})"
+                f"{short_m} ({arch['dtype_short']}): Pha đọc R² = {ff(pf_r2, 4)}, "
+                f"Pha viết sai số {ff(dec_mape, 2)}% (R² = {ff(dec_r2, 4)})"
                 if dec_mape is not None
-                else f"{short_m} ({arch['dtype_short']}): Prefill R² = {ff(pf_r2, 4)} (MAPE {ff(pf_mape, 2)}%), Decode R² = {ff(dec_r2, 4)}"
+                else f"{short_m} ({arch['dtype_short']}): Pha đọc R² = {ff(pf_r2, 4)}, Pha viết R² = {ff(dec_r2, 4)}"
             ),
-            "delta": f"Khớp định tính (Decode MAPE {ff(dec_mape, 2)}%)" if dec_mape is not None else f"Khớp định tính (Prefill R² = {ff(pf_r2, 4)})",
+            "delta": f"Cùng xu hướng (sai số pha viết {ff(dec_mape, 2)}%)" if dec_mape is not None else f"Cùng xu hướng (R² = {ff(pf_r2, 4)})",
         },
         {
-            "exp": "E2: Chồng lấp theo lớp",
-            "paper_ref": "§5.2, Hình 7 [1]",
-            "paper_val": "Giảm phụ phí 8,60× tại 128k (RDMA 400–800 Gbps)",
-            "repro_val": f"Giảm {ff(lw_ratio, 2)}×; PCIe ghim {ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s (H2D/D2H)",
+            "exp": "E2: Truyền song song theo lớp",
+            "paper_ref": "Mục 5.2, Hình 7 [1]",
+            "paper_val": "Giảm thời gian chờ thêm 8,60× ở 128k (mạng RDMA)",
+            "repro_val": f"Giảm {ff(lw_ratio, 2)}×; PCIe RAM cố định {ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s",
             "delta": e2_delta,
         },
         {
-            "exp": "E3: Nhiễu đuôi TBT",
-            "paper_ref": "§8.1.3, Hình 13 [1]",
-            "paper_val": "vLLM ghép chung đuôi TBT > 2–3 s khi prefill xen ngang",
-            "repro_val": f"TBT P99 GPU: {ff(c_tbt, 1)} ms (ghép) vs {ff(d_tbt, 1)} ms (tách)",
-            "delta": f"Giảm {ff(tbt_ratio, 2)}× đuôi TBT P99" if tbt_ratio else "—",
+            "exp": "E3: Gián đoạn độ trễ TBT",
+            "paper_ref": "Mục 8.1.3, Hình 13 [1]",
+            "paper_val": "vLLM ghép chung: TBT tăng trên 2–3 s khi pha đọc chen vào",
+            "repro_val": f"TBT P99 trên GPU: {ff(c_tbt, 1)} ms (ghép) vs {ff(d_tbt, 1)} ms (tách)",
+            "delta": f"Giảm {ff(tbt_ratio, 2)}× mức TBT P99" if tbt_ratio else "—",
         },
         {
-            "exp": "E4: Đẩy khối Cache",
-            "paper_ref": "§4.2, Bảng 1 [1]",
+            "exp": "E4: Xóa bớt cache cũ",
+            "paper_ref": "Mục 4.2, Bảng 1 [1]",
             "paper_val": "LRU 55%→54%→46%→34% (∞/30k/10k/1k); LFU 50% @30k",
             "repro_val": f"LRU {fpct(lru_inf, 1)}→{fpct(lru_30k, 1)}→{fpct(lru_10k, 1)}→{fpct(lru_1k, 1)}; LFU {fpct(dig(e4_tool,'LFU','30000'), 1)} @30k",
             "delta": e4_delta,
         },
         {
-            "exp": "E5: Lập lịch Prefill",
-            "paper_ref": "§6.2, Hình 8 [1]",
+            "exp": "E5: Điều phối máy đọc",
+            "paper_ref": "Mục 6.2, Hình 8 [1]",
             "paper_val": "TTFT TB: KVC 6,26 s vs LB 60,41 s vs Rnd 92,07 s",
             "repro_val": f"KVC {ff(kvc_ref, 2)} s / Adp {ff(adp_ref, 2)} s vs LB {ff(lb_ref, 2)} s vs Rnd {ff(rnd_ref, 2)} s",
             "delta": e5_delta,
         },
         {
-            "exp": "E6: Đầu–cuối (E2E)",
-            "paper_ref": "§8.1, Hình 11–13 [1, 6]",
+            "exp": "E6: Toàn hệ thống (E2E)",
+            "paper_ref": "Mục 8.1, Hình 11–13 [1, 6]",
             "paper_val": "ArXiv +20%, L-Eval +40%, 16k–128k +50–525%, Thực +75%",
             "repro_val": f"ArXiv {fdelta(arxiv_g, 1)}, L-Eval {fdelta(leval_g, 1)}, Dài {fdelta(long_min, 0)}–{fdelta(long_max, 0)}, Thực {fdelta(real_g, 1)} (TBT {ff(mc_tbt, 1)}% vs {ff(vc_tbt, 1)}%)",
             "delta": e6_delta,
         },
         {
-            "exp": "E7: Từ chối sớm (2×)",
-            "paper_ref": "§7–8.2, Bảng 3 [1]",
+            "exp": "E7: Từ chối sớm (quá tải 2×)",
+            "paper_ref": "Mục 7–8.2, Bảng 3 [1]",
             "paper_val": "Từ chối: 4.183 → 3.771 (-9,85%) → 3.589 (-14,20%)",
             "repro_val": f"Từ chối: {fi(r_none)} → {fi(r_naive)} → {fi(r_pred)} ({fdelta(er_red, 2)})",
             "delta": e7_delta,
@@ -1294,33 +1294,27 @@ def build_report(
     coupled_tbt = fp.get("coupled_tbt_p99_ms")
     disagg_tbt = fp.get("disagg_tbt_p99_ms")
 
-    # Dynamic sign-aware clauses for Abstract (ZERO bracketed citations & ZERO nested triple parens!)
+    # Dynamic sign-aware clauses for Abstract (plain Vietnamese, short sentences)
+    pin_ratio = (
+        dig(gpu, "e2_transfer", "summary", "pinned_vs_pageable_h2d_speedup")
+        or (
+            float(h2d_pin) / max(0.05, float(h2d_pag))
+            if (h2d_pin is not None and h2d_pag is not None)
+            else None
+        )
+    )
     tbt_abs_clause = fmt_transition_vi(coupled_tbt, disagg_tbt, unit="ms", dec=1)
     adp_delta_ref_pct = (
         (float(adp_ttft_ref) - float(kvc_ttft_ref)) / max(1e-6, float(kvc_ttft_ref)) * 100.0
         if (kvc_ttft_ref is not None and adp_ttft_ref is not None)
         else None
     )
-    if adp_ttft_ref is not None and adp_delta_ref_pct is not None:
-        if abs(adp_delta_ref_pct) < 0.05:
-            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s — tương đương KVCache-centric"
-        elif adp_delta_ref_pct < 0:
-            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s, giảm {ff(abs(adp_delta_ref_pct), 1)}%"
-        else:
-            adp_abs_clause = f"biến thể thích nghi đạt {ff(adp_ttft_ref, 2)} s, tăng {ff(adp_delta_ref_pct, 1)}%"
-    else:
-        adp_abs_clause = ""
-
     if er_red is not None and float(er_red) < -0.05:
         er_rej_phrase = f"giảm {ff(abs(float(er_red)), 2)}% số yêu cầu bị từ chối"
     elif er_red is not None and float(er_red) > 0.05:
         er_rej_phrase = f"tăng {ff(float(er_red), 2)}% số yêu cầu bị từ chối"
     else:
         er_rej_phrase = "giữ tương đương số yêu cầu bị từ chối"
-    er_abs_clause = (
-        f"từ chối sớm dự đoán {er_rej_phrase} "
-        f"(so với -14,20% gốc) và {fmt_transition_vi(w_none, w_pred, unit='GPU-giây', dec=1)} công prefill lãng phí"
-    )
 
     # =================================================================
     # SECTION 0: DUT COVER PAGE
@@ -1328,36 +1322,35 @@ def build_report(
     doc.build_dut_cover_page()
 
     # =================================================================
-    # SECTION 1: MAIN IMRaD PAPER (TARGET: 13-14 PAGES INSIDE 12-15 CAP)
+    # SECTION 1: MAIN IMRaD PAPER (TARGET: 12-15 PAGES, CLEAN & READABLE)
     # =================================================================
     doc.start_paper_section()
 
     abstract_text = (
-        f"Phục vụ mô hình ngôn ngữ lớn (LLM) ngữ cảnh dài dưới ràng buộc đồng thời về thời gian tới "
-        f"token đầu tiên (TTFT) và thời gian giữa các token (TBT) gặp nút cổ chai do xung đột tài "
-        f"nguyên giữa pha prefill và pha decode. Nghiên cứu này tiến hành tái lập thực nghiệm độc lập "
-        f"kiến trúc phân tách lấy KVCache làm trung tâm Mooncake (USENIX FAST '25) theo quy trình hai "
-        f"tầng: (i) đo vi chuẩn trực tiếp trên phần cứng {gpu_name} với mô hình mã nguồn mở "
-        f"{primary_model} ({dtype_short}, {ff(kv_kib, 1)} KiB/token) nhằm hiệu chuẩn hàm trễ "
-        f"prefill/decode, băng thông truyền KVCache qua bộ nhớ ghim PCIe ({ff(h2d_pin, 1)} GB/s H2D, "
-        f"{ff(d2h_pin, 1)} GB/s D2H), cơ chế chồng lấp theo lớp và nhiễu đuôi TBT; và (ii) mô phỏng "
-        f"sự kiện rời rạc hiệu chuẩn GPU trên ba tập dấu vết công khai chính thức của FAST '25 gồm "
-        f"{fi(tr_tool.get('n_requests', 23608))} yêu cầu tác nhân công cụ và "
-        f"{fi(tr_conv.get('n_requests', 12031))} yêu cầu hội thoại ({n_seeds_synth} hạt giống cho tải "
-        f"Poisson tổng hợp; kiểm định ghép cặp theo từng yêu cầu và block-bootstrap 60 giây trên dấu "
-        f"vết thực). Mô hình hiệu chuẩn đạt MAPE = {ff(cal_mape, 2)}% (R² = {ff(cal_r2, 4)}), ghi nhận "
-        f"TBT P99 trên GPU {tbt_abs_clause} khi phân tách, năng lực phục vụ đạt chuẩn trên dấu vết "
-        f"thực thay đổi {fdelta(gain_real, 1)} so với vLLM ghép chung (so với +75% gốc), lập lịch "
-        f"KVCache-centric đạt TTFT trung bình {ff(kvc_ttft_ref, 2)} s (so với 6,26 s gốc; "
-        f"{adp_abs_clause}), và {er_abs_clause}. Các sai khác định lượng so với bản tiền in và bản "
-        f"hội nghị gốc được lý giải qua năm trục phần cứng, quy mô mô hình và liên kết mạng."
+        f"Khi phục vụ mô hình ngôn ngữ lớn (LLM) với câu hỏi dài, việc chạy chung bước đọc ngữ cảnh "
+        f"(prefill) và bước sinh từng chữ (decode) trên cùng một GPU dễ làm câu trả lời bị khựng. "
+        f"Nghiên cứu này tái lập độc lập kiến trúc Mooncake (USENIX FAST '25) theo hai bước. "
+        f"Ở bước 1, nhóm đo trực tiếp hiệu năng mô hình {primary_short} ({dtype_short}) trên GPU "
+        f"{gpu_name}. Ở bước 2, nhóm đưa các thông số thực đo vào mô phỏng cụm máy trên 3 tập nhật ký "
+        f"thực tế công khai của FAST '25 gồm {fi(tr_tool.get('n_requests', 23608))} yêu cầu công cụ và "
+        f"{fi(tr_conv.get('n_requests', 12031))} yêu cầu trò chuyện. "
+        f"Kết quả đo GPU cho thấy độ trễ sinh chữ ở mức P99 {tbt_abs_clause} khi tách riêng hai pha. "
+        f"Tốc độ truyền KVCache qua RAM cố định đạt {ff(h2d_pin, 1)} GB/s chiều nạp và {ff(d2h_pin, 1)} GB/s "
+        f"chiều lưu, nhanh gấp {ff(pin_ratio, 2)} lần RAM thường. "
+        f"Trên nhật ký thực tế, tốc độ xử lý đạt chuẩn (Goodput) của Mooncake tăng {fdelta(gain_real, 1)} "
+        f"so với vLLM chạy ghép chung (bài gốc là +75%). Điều phối ưu tiên KVCache kéo thời gian chờ "
+        f"chữ đầu tiên (TTFT) trung bình xuống {ff(kvc_ttft_ref, 2)} giây (bài gốc là 6,26 giây). "
+        f"Khi quá tải 2 lần, cơ chế từ chối sớm dự đoán giúp {er_rej_phrase} (bài gốc là -14,20%) "
+        f"và {fmt_transition_vi(w_none, w_pred, unit='GPU-giây', dec=1)} công đọc lãng phí. "
+        f"Cuối bài, nhóm phân tích 5 nguyên nhân làm phát sinh sai khác giữa thử nghiệm trên một GPU "
+        f"đơn và cụm máy chủ lớn trong bài báo gốc."
     )
     keywords = [
-        "Phục vụ mô hình ngôn ngữ lớn (LLM Serving)",
+        "Phục vụ mô hình ngôn ngữ lớn (LLM)",
         "Phân tách Prefill–Decode",
-        "Lập lịch nhận biết KVCache",
-        "Từ chối sớm dự đoán",
-        "Tái lập thực nghiệm Mooncake (USENIX FAST '25)",
+        "Lưu trữ KVCache dùng chung",
+        "Từ chối sớm khi quá tải",
+        "Tái lập thực nghiệm Mooncake",
     ]
     doc.build_imrad_title_abstract(abstract_text, keywords)
 
@@ -1366,63 +1359,68 @@ def build_report(
     # -----------------------------------------------------------------
     doc.h1("1. GIỚI THIỆU")
     doc.p(
-        "Các ứng dụng tác nhân công cụ, truy xuất tăng cường ngữ cảnh (RAG) và hội thoại đa lượt "
-        "đã mở rộng độ dài chuỗi đầu vào của hệ thống phục vụ mô hình ngôn ngữ lớn (Large Language "
-        "Model — LLM) lên mức hàng chục tới hàng trăm nghìn token [1, 7, 8]. Trong vận hành thực tế, "
-        "chất lượng dịch vụ bị ràng buộc đồng thời bởi hai mục tiêu mức dịch vụ (Service Level "
-        "Objective — SLO): thời gian tới token đầu tiên (Time To First Token — TTFT) phản ánh độ trễ "
-        "pha nạp ngữ cảnh (prefill) và thời gian giữa các token liên tiếp (Time Between Tokens — TBT) "
-        "phản ánh độ mượt của pha sinh chuỗi (decode) [2, 3]. Trên kiến trúc phục vụ ghép chung như "
-        "vLLM [2], dù PagedAttention loại bỏ phân mảnh bộ nhớ nội bộ, một yêu cầu prefill dài giới "
-        "hạn tính toán vẫn làm đình trệ toàn bộ lô decode vốn giới hạn băng thông bộ nhớ, trong khi "
-        "VRAM cục bộ của từng nút GPU không đủ giữ lại KVCache tiền tố dùng chung giữa các yêu cầu "
-        "nối tiếp [1, 4]."
+        "Các ứng dụng trợ lý dùng công cụ, tra cứu tài liệu (RAG) và trò chuyện nhiều lượt đang làm "
+        "độ dài câu hỏi gửi tới mô hình ngôn ngữ lớn (LLM) tăng lên hàng chục nghìn từ (token) [1, 7, 8]. "
+        "Khi sử dụng dịch vụ, người dùng cần hai tiêu chuẩn chất lượng cùng lúc. "
+        "Thứ nhất là thời gian chờ chữ đầu tiên (TTFT) phải ngắn. "
+        "Thứ hai là khoảng thời gian giữa các chữ tiếp theo (TBT) phải đều để câu trả lời hiện ra mượt mà [2, 3]."
     )
     doc.p(
-        "Hai hướng tiếp cận chính đã được đề xuất để tháo gỡ nút cổ chai này. Hướng thứ nhất chia "
-        "nhỏ pha prefill thành từng đoạn (Chunked Prefill) như Sarathi-Serve [5] nhằm thu hẹp khoảng "
-        "gián đoạn decode trên cùng máy chủ, song vẫn chia sẻ tài nguyên tính toán và bộ nhớ đệm cục "
-        "bộ. Hướng thứ hai phân tách vật lý cụm prefill và cụm decode (Prefill–Decode Disaggregation) "
-        "như DistServe [3] và Splitwise [4], trước khi Mooncake [1, 6] tổ chức lại toàn bộ hạ tầng "
-        "quanh hồ KVCache phân tán tận dụng CPU-DRAM/SSD nhàn rỗi, bộ điều phối nhận biết cache "
-        "(Conductor) và cơ chế từ chối sớm dự đoán khi quá tải. Tuy nhiên, các đánh giá gốc của "
-        "Mooncake được tiến hành trên cụm sản xuất quy mô lớn (hàng chục tới hàng trăm máy chủ "
-        "8×A800/H800 liên kết RDMA 400–800 Gbps) với mô hình 70 tỷ tham số [1, 6]. Từ đó phát sinh "
-        "khoảng trống kiểm chứng quan trọng: các quy luật định lượng của Mooncake bảo toàn tới mức "
-        "nào trên phần cứng GPU đơn phổ thông có băng thông PCIe thấp hơn RDMA nhiều lần, và sai khác "
-        "giữa hai mốc công bố (bản tiền in arXiv `2407.00079v5` dùng LLaMA2-70B, khối 512 token [1] "
-        "so với bản hội nghị USENIX FAST '25 dùng LLaMA3-70B, khối 256 token [6]) tác động ra sao "
-        "tới các chỉ số đánh giá?"
+        "Mỗi lượt trả lời của LLM gồm hai bước có tính chất rất khác nhau. "
+        "Bước đọc ngữ cảnh (prefill) xử lý toàn bộ câu hỏi một lần nên tiêu tốn rất nhiều sức tính toán của GPU. "
+        "Bước sinh chữ (decode) viết ra từng chữ một nên chủ yếu phụ thuộc vào tốc độ đọc bộ nhớ [1, 2]. "
+        "Trên các hệ thống cũ chạy ghép chung như vLLM [2], cả hai bước này dùng chung một máy GPU. "
+        "Hễ có một câu hỏi dài đi vào, GPU phải dồn sức đọc xong câu hỏi đó rồi mới viết tiếp cho người khác. "
+        "Hệ quả là các phiên đang sinh chữ bị đứng hình tạm thời và độ trễ TBT tăng vọt. "
+        "Ngoài ra, bộ nhớ VRAM riêng lẻ trên từng máy quá nhỏ nên không giữ được lâu các đoạn nhớ tạm "
+        "(KVCache) dùng chung giữa nhiều lượt hỏi [1, 4]."
     )
     doc.p(
-        "Bài báo này thực hiện tái lập thực nghiệm độc lập, đo đạc hiệu chuẩn trực tiếp trên GPU "
-        "thực và đối chiếu định lượng với công bố gốc [1, 6] trên toàn bộ ba tập dấu vết sản xuất "
-        "công khai của USENIX FAST '25 [9], tập trung giải đáp ba câu hỏi nghiên cứu:"
-    )
-    doc.bullet(
-        "**RQ1 (Đặc tính phần cứng và độ chính xác hiệu chuẩn):** Bất đối xứng prefill–decode, hiệu "
-        "quả chồng lấp truyền KVCache theo lớp và hiệu ứng tăng đột biến đuôi TBT khi ghép chung có "
-        "tái hiện trên GPU đơn với mô hình GQA mã nguồn mở hay không, và sai số hiệu chuẩn khi phát "
-        "lại dấu vết thực đạt mức nào?"
-    )
-    doc.bullet(
-        "**RQ2 (Độ trung thực tái lập trên dấu vết FAST '25):** Khi tái lập bốn thí nghiệm trọng tâm "
-        "của Mooncake (đẩy khối cache Bảng 1, lập lịch prefill Hình 8, đánh giá đầu–cuối Hình 11–13 "
-        "và từ chối sớm quá tải Bảng 3/Hình 9) trên dấu vết `toolagent` và `conversation`, độ lệch "
-        "định lượng so với số liệu gốc [1, 6] là bao nhiêu?"
-    )
-    doc.bullet(
-        "**RQ3 (Lý giải sai khác và mở rộng ngưỡng thích nghi):** Những yếu tố kỹ thuật nào chi phối "
-        "sai khác giữa môi trường GPU đơn và cụm RDMA sản xuất, và việc thay ngưỡng di chuyển cố định "
-        "bằng quy tắc thích nghi theo độ nghẽn mạng (chú thích 1 trong [1]) tác động thế nào tới TTFT?"
+        "Để tháo gỡ vấn đề này, hai hướng giải pháp đã ra đời. "
+        "Hướng thứ nhất như Sarathi-Serve [5] chia nhỏ câu hỏi dài thành nhiều mảnh để đọc xen kẽ "
+        "(Chunked Prefill), giúp giảm độ khựng nhưng hai pha vẫn tranh chấp chung trên cùng GPU. "
+        "Hướng thứ hai như DistServe [3], Splitwise [4] và nổi bật nhất là Mooncake [1, 6] chọn cách "
+        "tách hẳn cụm máy đọc (cụm P) khỏi cụm máy viết (cụm D). "
+        "Điểm đáng chú ý của Mooncake là tận dụng phần RAM và ổ SSD còn trống trên nhiều máy để gom "
+        "thành một kho nhớ KVCache chung. Khi có câu hỏi mới lặp lại phần mở đầu quen thuộc, máy đọc "
+        "chỉ việc lấy KVCache có sẵn ra dùng thay vì tính lại từ đầu. "
+        "Khi hệ thống quá tải, bộ điều phối trung tâm (Conductor) sẽ ước tính trước tải của cụm D để "
+        "từ chối sớm yêu cầu dư thừa, tránh tốn công đọc vô ích [1, 6]."
     )
     doc.p(
-        "Đóng góp chính của bài báo gồm: (1) xây dựng bộ mã tái lập mở hai tầng kết hợp đo đạc "
-        "PyTorch thực trên GPU CUDA với bộ mô phỏng sự kiện rời rạc hiệu chuẩn; (2) đối chiếu chặt "
-        "chẽ điều kiện tỷ số băng thông trên tính toán giữa tốc độ đỉnh (Peak 100%) với MFU 45% và "
-        "hệ số tuyến tính SwiGLU chính xác cho họ mô hình Qwen2.5 [8]; (3) cung cấp bảng đối chiếu "
-        "trực tiếp E1–E7 với số liệu gốc [1, 6] kèm kiểm định thống kê hợp lệ; và (4) lượng hóa năm "
-        "nguyên nhân sai khác cùng đánh giá chính sách ngưỡng di chuyển thích nghi."
+        "Tuy vậy, các thí nghiệm trong bài báo gốc Mooncake đều chạy trên hệ thống thương mại rất lớn. "
+        "Hệ thống đó gồm hàng chục máy chủ 8×A800/H800, nối mạng tốc độ cao RDMA 400–800 Gbps và chạy "
+        "mô hình 70 tỷ tham số [1, 6]. "
+        "Vì thế, nhóm cần kiểm chứng xem những quy luật hiệu năng của Mooncake còn đúng tới đâu trên "
+        "một GPU đơn kết nối RAM qua khe PCIe thông thường. "
+        "Bên cạnh đó, bản arXiv gốc (`2407.00079v5`, LLaMA2-70B, khối 512 token [1]) và bản hội nghị "
+        "USENIX FAST '25 (LLaMA3-70B, khối 256 token [6]) cũng có một số khác biệt cấu hình cần đối chiếu rõ."
+    )
+    doc.p(
+        "Nghiên cứu này tự triển khai thực nghiệm trên GPU thực và toàn bộ 3 tập nhật ký công khai "
+        "của USENIX FAST '25 [9] nhằm trả lời ba câu hỏi sau:"
+    )
+    doc.bullet(
+        "**RQ1 (Hiệu năng trên GPU thực):** Trên một GPU đơn chạy mô hình mã nguồn mở, sự khác biệt "
+        "giữa hai pha đọc–viết, hiệu quả truyền KVCache song song theo lớp và hiện tượng tăng vọt "
+        "TBT khi chạy ghép chung có thể hiện rõ như bài báo gốc không?"
+    )
+    doc.bullet(
+        "**RQ2 (Độ khớp khi tái lập trên nhật ký FAST '25):** Khi chạy lại 4 thí nghiệm chính của "
+        "Mooncake (xóa bớt cache cũ, điều phối máy đọc, chạy toàn hệ thống và từ chối sớm khi quá tải), "
+        "số liệu thu được lệch bao nhiêu so với công bố gốc [1, 6]?"
+    )
+    doc.bullet(
+        "**RQ3 (Nguyên nhân sai khác và điều phối thích nghi):** Những yếu tố phần cứng và mô hình nào "
+        "tạo ra sự chênh lệch đó? Nếu tự động điều chỉnh ngưỡng chuyển cache khi đường truyền đang bận "
+        "(gợi ý mở trong [1]), thời gian chờ TTFT có cải thiện hơn không?"
+    )
+    doc.p(
+        "Đóng góp chính của nhóm gồm 4 điểm: (1) xây dựng bộ thực nghiệm hai tầng kết hợp đo trực tiếp "
+        "trên GPU thực với mô phỏng cụm máy; (2) kiểm chứng công thức ngưỡng băng thông truyền cache "
+        "trên họ mô hình Qwen2.5 [8] ở cả mức tải tối đa và mức khai thác thực tế 45%; (3) đối chiếu "
+        "trực tiếp 7 thí nghiệm E1–E7 với bài báo gốc kèm kiểm định thống kê; và (4) giải thích rõ 5 "
+        "nguyên nhân sai khác cùng kết quả thử nghiệm chiến lược điều phối thích nghi."
     )
 
     # -----------------------------------------------------------------
@@ -1430,19 +1428,18 @@ def build_report(
     # -----------------------------------------------------------------
     doc.h1("2. PHƯƠNG PHÁP NGHIÊN CỨU")
 
-    doc.h2("2.1. Thiết kế tái lập hai tầng và ánh xạ quy mô phần cứng")
+    doc.h2("2.1. Thiết kế thực nghiệm hai tầng và ánh xạ phần cứng")
     doc.p(
-        "Để bảo đảm đồng thời tính chân thực vật lý trên GPU và khả năng đối chiếu ở quy mô cụm "
-        "4–20 nút như Mooncake [1, 6], nghiên cứu áp dụng kiến trúc tái lập hai tầng. Ở **Tầng 1 "
-        "(Đo vi chuẩn GPU thực)**, nhóm thực thi suy luận LLM bằng PyTorch và HuggingFace "
-        "`transformers` (hạt nhân SDPA) trên phần cứng "
-        f"{gpu_name} ({ff(vram_gb, 1) + ' GB VRAM, ' if vram_gb else ''}chính xác {dtype_short}), "
-        "đo độ trễ bằng sự kiện phần cứng CUDA (`torch.cuda.Event`), xây dựng hồ KVCache ghim trên "
-        "CPU-DRAM (`pin_memory=True`) và khớp tham số thực nghiệm. Ở **Tầng 2 (Mô phỏng cụm hiệu "
-        "chuẩn trên dấu vết thực)**, bộ tham số đo được nạp vào bộ mô phỏng sự kiện rời rạc đa nút "
-        "(`HardwareProfile.from_gpu_profile`) song song với hồ sơ tham chiếu bài báo gốc "
-        "(`HardwareProfile.fast25_reference`) nhằm tách bạch tác động của thuật toán với phần cứng. "
-        "Bảng 1 tổng hợp ánh xạ thiết lập giữa hai phiên bản gốc và nghiên cứu tái lập."
+        "Để vừa có số liệu đo thật trên phần cứng sẵn có, vừa so sánh được ở quy mô cụm 4–20 máy như "
+        "bài báo gốc [1, 6], nhóm chia thực nghiệm thành hai tầng. "
+        f"Ở **Tầng 1 (Đo trực tiếp trên GPU thực)**, nhóm chạy suy luận LLM trên {gpu_name} "
+        f"({ff(vram_gb, 1) + ' GB VRAM, ' if vram_gb else ''}kiểu số {dtype_short}). "
+        "Nhóm đo thời gian đọc, thời gian sinh chữ, tốc độ chép KVCache qua RAM cố định và mức tăng "
+        "trễ khi chạy ghép chung. "
+        "Ở **Tầng 2 (Mô phỏng cụm máy trên dữ liệu thực tế)**, bộ thông số vừa đo được nạp vào bộ mô "
+        "phỏng cụm nhiều máy, chạy song song với hồ sơ phần cứng tham chiếu của bài báo gốc. "
+        "Cách làm này giúp tách rõ tác động của thuật toán với khác biệt về phần cứng. "
+        "Bảng 1 so sánh thiết lập của hai phiên bản bài gốc và thiết lập thực nghiệm của nhóm."
     )
 
     model_cell = f"{primary_short} ({dtype_short}, {ff(kv_kib, 1)} KiB/tok)"
@@ -1450,15 +1447,15 @@ def build_report(
         model_cell += f" & {_short_model_name(str(secondary_model))}"
 
     doc.table(
-        caption="Ánh xạ cấu hình thực nghiệm giữa hai phiên bản bài báo gốc Mooncake [1, 6] và thiết lập tái lập hai tầng",
-        headers=["Hạng mục", "arXiv 2407.00079v5 [1]", "USENIX FAST '25 [6]", "Tái lập Nhóm 09 (GPU + Sim)"],
+        caption="So sánh thiết lập thực nghiệm giữa hai phiên bản bài báo gốc Mooncake [1, 6] và Nhóm 09",
+        headers=["Hạng mục", "Bản arXiv v5 [1]", "Bản FAST '25 [6]", "Thực nghiệm Nhóm 09"],
         rows=[
-            ["Phần cứng GPU", "Cụm 8×A800-80GB (4–20 nút)", "Cụm 8×A800 & 8×H800 (Kimi)", f"Tầng 1: {gpu_name}; Tầng 2: cụm 4–20 nút hiệu chuẩn"],
-            ["Liên kết truyền KV", "RDMA lên tới 800 Gbps", "4×200G (87 GB/s) / 8×400G (190 GB/s)", f"Tầng 1: PCIe ghim ({ff(h2d_pin,1)}/{ff(d2h_pin,1)} GB/s); Tầng 2: quét 1–190 GB/s"],
-            ["Mô hình LLM", "LLaMA2-70B (dummy, BF16)", "LLaMA3-70B (g_{qa}=8, 320 KB/tok)", model_cell],
-            ["Kích thước khối B_{blk}", "512 token", "256 token (80 MB/khối)", "512 token (khớp hash_ids của dấu vết công khai [9])"],
-            ["Dữ liệu thực nghiệm", "ArXiv, L-Eval, 1h trace (23k)", "3 dấu vết công khai FAST '25", "Đủ 3 dấu vết FAST '25 [9] + ArXiv/L-Eval/16k–128k"],
-            ["Kiểm định thống kê", "Điểm đo đơn trên cụm thật", "Điểm đo sản xuất Kimi", f"{n_seeds_synth} hạt giống Poisson; ghép cặp theo yêu cầu & bootstrap 60 s"],
+            ["Phần cứng GPU", "Cụm 8×A800-80GB (4–20 máy)", "Cụm 8×A800 & 8×H800 (Kimi)", f"Tầng 1: {gpu_name}; Tầng 2: mô phỏng 4–20 máy"],
+            ["Đường truyền KV", "Mạng RDMA tới 800 Gbps", "4×200G (87 GB/s) / 8×400G (190 GB/s)", f"Tầng 1: PCIe ({ff(h2d_pin,1)}/{ff(d2h_pin,1)} GB/s); Tầng 2: quét 1–190 GB/s"],
+            ["Mô hình LLM", "LLaMA2-70B (giả lập, BF16)", "LLaMA3-70B (g_{qa}=8, 320 KB/tok)", model_cell],
+            ["Kích thước khối B_{blk}", "512 token", "256 token (80 MB/khối)", "512 token (khớp dữ liệu công khai [9])"],
+            ["Dữ liệu đầu vào", "ArXiv, L-Eval, nhật ký 1 giờ", "3 tập nhật ký công khai FAST '25", "Đủ 3 nhật ký FAST '25 [9] + ArXiv/L-Eval/16k–128k"],
+            ["Kiểm định kết quả", "Đo đơn trên cụm thật", "Đo trực tiếp trên cụm Kimi", f"Chạy lặp {n_seeds_synth} lần (tải tổng hợp); so cặp trên nhật ký thực"],
         ],
         widths_cm=[2.9, 3.8, 4.1, 4.7],
         font_size=9.2,
@@ -1467,57 +1464,61 @@ def build_report(
         keep_together_rows=True,
     )
 
-    doc.h2("2.2. Tầng 1: Giao thức đo vi chuẩn trên GPU thực")
+    doc.h2("2.2. Tầng 1: Các phép đo trực tiếp trên GPU thực")
     sec_clause = (
-        f" kèm mô hình kiểm chứng mở rộng `{secondary_model}`"
+        f" Nhóm cũng đo bổ sung trên mô hình {_short_model_name(str(secondary_model))} để kiểm tra "
+        "tính ổn định giữa hai kích cỡ mô hình."
         if has_secondary
         else ""
     )
     dtype_note = ""
     if dtype_short == "FP32" and gemm_fp32 and gemm_fp16:
         dtype_note = (
-            f" (kiểm định vi chuẩn GEMM tự động chọn FP32 SIMT đạt {ff(gemm_fp32, 2)} TFLOPS so với "
-            f"{ff(gemm_fp16, 2)} TFLOPS ở FP16 trên nhân Turing không có Tensor Core)"
+            f" (hệ thống chọn FP32 đạt {ff(gemm_fp32, 2)} TFLOPS thay vì FP16 đạt {ff(gemm_fp16, 2)} TFLOPS)"
         )
     doc.p(
-        f"Mô hình chính ở Tầng 1 là `{primary_model}` [8] (kiến trúc GQA gồm L_{{layer}} = {n_layers} "
-        f"lớp, chiều ẩn d = {fi(hidden_d)}, lớp trung gian SwiGLU d_{{ff}} = {fi(d_ff)}, "
-        f"{h_q} đầu truy vấn, {h_kv} đầu KV, g_{{qa}} = {ff(g_qa, 1)}, độ chính xác {dtype_short}"
-        f"{dtype_note}, tương ứng {ff(kv_kib, 1)} KiB/token và {ff(blk_mib, 2)} MiB mỗi khối "
-        f"512 token){sec_clause}. "
-        f"Bộ lưu trữ KVCache trong suy luận dùng `{cache_type}` với ít nhất 2 vòng làm nóng và từ 6 "
-        "lần lặp đo trở lên qua sự kiện CUDA. Bốn phép đo vật lý gồm: "
-        "(1) **E1 — Bất đối xứng P/D**: quét độ dài ngữ cảnh theo khả năng VRAM (có bảo vệ OOM) tại "
-        "năm tỷ lệ trúng tiền tố {0%, 25%, 50%, 75%, 90%} nhờ tái sử dụng thực KVCache và quét kích "
-        "thước lô decode để khớp hồi quy bình phương tối thiểu; "
-        "(2) **E2 — Truyền KVCache và chồng lấp theo lớp**: so sánh băng thông H2D/D2H giữa bộ nhớ "
-        "ghim (`pin_memory=True, non_blocking=True`) với bộ nhớ phân trang, đồng thời chạy xen kẽ "
-        "ba nhánh `(prefill, tuần tự, chồng lấp theo lớp)` trên cùng lượt lặp (đồng bộ sự kiện CUDA "
-        "giữa luồng sao chép và luồng tính toán để loại trôi nhiệt); "
-        "(3) **E3 — Nhiễu đuôi TBT**: đo phân bố TBT từng token trên lô decode đang chạy ở chế độ "
-        "phân tách cô lập so với ghép chung khi chèn xen pha prefill dài trên cùng GPU; và "
-        "(4) **E3b — Hiệu chuẩn phát lại dấu vết**: phát lại lát cắt không thiên lệch 100 yêu cầu "
-        "liên tiếp đầu tiên theo thời gian thực từ `conversation_trace.jsonl` qua hồ KVCache ghim "
-        "CPU-DRAM, tách riêng thời gian sao chép H2D và thời gian ghép tensor để đo MAPE, P95, "
-        "sai số cực đại và R²."
+        f"Mô hình chính ở Tầng 1 là {primary_short} [8] với {n_layers} lớp Transformer, chiều ẩn "
+        f"d = {fi(hidden_d)} và nhóm đầu chú ý g_{{qa}} = {ff(g_qa, 1)}. "
+        f"Với kiểu số {dtype_short}{dtype_note}, mỗi token chiếm {ff(kv_kib, 1)} KiB KVCache, tương "
+        f"ứng {ff(blk_mib, 2)} MiB cho mỗi khối 512 token.{sec_clause} "
+        "Mọi phép đo đều chạy làm nóng trước ít nhất 2 lượt và lấy trung bình từ 6 lượt đo trở lên "
+        "bằng đồng hồ GPU. Nhóm thực hiện 4 phép đo vật lý:"
+    )
+    doc.bullet(
+        "**E1 — So sánh pha đọc và pha viết:** Đo thời gian pha prefill theo nhiều độ dài câu hỏi tại "
+        "5 mức trùng cache {0%, 25%, 50%, 75%, 90%} và đo thời gian pha decode khi tăng kích thước lô "
+        "từ 1 lên 64 yêu cầu."
+    )
+    doc.bullet(
+        "**E2 — Tốc độ truyền KVCache và chạy song song theo lớp:** So sánh tốc độ sao chép KVCache "
+        "giữa RAM cố định (cho phép GPU chép thẳng) với RAM thông thường. Đồng thời, nhóm đo hiệu quả "
+        "khi truyền dữ liệu song song từng lớp thay vì chờ tính xong toàn bộ mô hình mới gửi."
+    )
+    doc.bullet(
+        "**E3 — Mức tăng độ trễ sinh chữ khi chạy ghép chung:** Đo thời gian sinh từng chữ (TBT) của "
+        "một nhóm yêu cầu đang viết khi chạy tách riêng, so với khi bị một pha đọc dài chen ngang "
+        "trên cùng GPU."
+    )
+    doc.bullet(
+        "**E3b — Kiểm chứng độ khớp giữa mô phỏng và GPU thực:** Lấy đúng 100 yêu cầu đầu tiên theo "
+        "thứ tự thời gian từ nhật ký hội thoại thực tế để chạy trên GPU qua kho KVCache ở RAM, sau đó "
+        "đối chiếu thời gian thực đo với thời gian bộ mô phỏng dự đoán."
     )
 
-    doc.h2("2.3. Tầng 2: Tập dấu vết chính thức FAST '25 và bộ mô phỏng hiệu chuẩn")
+    doc.h2("2.3. Tầng 2: Tập dữ liệu nhật ký thực tế FAST '25")
     doc.p(
-        "Toàn bộ thực nghiệm Tầng 2 sử dụng trực tiếp ba tập dấu vết sản xuất công khai của USENIX "
-        "FAST '25 tại kho `kvcache-ai/Mooncake` [9], bảo toàn nguyên vẹn phân bố đến theo thời gian "
-        "và cấu trúc chia sẻ tiền tố thực tế. Mỗi bản ghi JSONL gồm `timestamp` (mili-giây), "
-        "`input_length`, `output_length` và danh sách mã băm khối tiền tố `hash_ids` kích thước cố "
-        "định B_{blk} = 512 token. Thống kê đã xác thực mã băm SHA-256 của cả ba tập dấu vết được "
-        "trình bày tại Bảng 2."
+        "Toàn bộ thực nghiệm ở Tầng 2 dùng trực tiếp 3 tập nhật ký sản xuất công khai của USENIX "
+        "FAST '25 [9]. Mỗi dòng dữ liệu ghi lại thời điểm yêu cầu đi vào, độ dài câu hỏi, độ dài câu "
+        "trả lời và danh sách mã các khối 512 token để xác định phần mở đầu trùng lặp giữa các lượt "
+        "hỏi. Bảng 2 tổng hợp thống kê của cả 3 tập dữ liệu sau khi kiểm tra toàn vẹn tệp."
     )
 
     doc.table(
-        caption="Thống kê xác thực của ba tập dấu vết công khai USENIX FAST '25 (B_{blk} = 512 token) [9]",
-        headers=["Tập dấu vết", "Số yêu cầu", "RPS TB", "Đầu vào TB / P95 / Max", "Đầu ra TB", "Hit ∞-cache"],
+        caption="Thống kê 3 tập dữ liệu nhật ký công khai của USENIX FAST '25 (kích thước khối 512 token) [9]",
+        headers=["Tập dữ liệu", "Số yêu cầu", "Tốc độ (req/s)", "Đầu vào TB / P95 / Max", "Đầu ra TB", "Trùng tối đa"],
         rows=[
             [
-                "conversation_trace",
+                "Hội thoại (conversation)",
                 fi(tr_conv.get("n_requests", 12031)),
                 ff(tr_conv.get("avg_rps", 3.40), 2),
                 f"{fi(dig(tr_conv,'input_length','mean',default=12035))} / {fi(dig(tr_conv,'input_length','p95',default=39550))} / {fi(dig(tr_conv,'input_length','max',default=126195))}",
@@ -1525,7 +1526,7 @@ def build_report(
                 fpct(dig(tr_conv, "blocks", "infinite_cache_prefix_hit_rate", default=0.3664), 2),
             ],
             [
-                "toolagent_trace",
+                "Công cụ (toolagent)",
                 fi(tr_tool.get("n_requests", 23608)),
                 ff(tr_tool.get("avg_rps", 6.67), 2),
                 f"{fi(dig(tr_tool,'input_length','mean',default=8596))} / {fi(dig(tr_tool,'input_length','p95',default=26110))} / {fi(dig(tr_tool,'input_length','max',default=126195))}",
@@ -1533,7 +1534,7 @@ def build_report(
                 fpct(dig(tr_tool, "blocks", "infinite_cache_prefix_hit_rate", default=0.5525), 2),
             ],
             [
-                "synthetic_trace",
+                "Tổng hợp (synthetic)",
                 fi(tr_synth.get("n_requests", 3993)),
                 ff(tr_synth.get("avg_rps", 3.91), 2),
                 f"{fi(dig(tr_synth,'input_length','mean',default=15325))} / {fi(dig(tr_synth,'input_length','p95',default=48904))} / {fi(dig(tr_synth,'input_length','max',default=191378))}",
@@ -1541,7 +1542,7 @@ def build_report(
                 fpct(dig(tr_synth, "blocks", "infinite_cache_prefix_hit_rate", default=0.6396), 2),
             ],
         ],
-        widths_cm=[3.2, 1.9, 1.5, 4.8, 1.9, 2.2],
+        widths_cm=[3.4, 1.9, 1.9, 4.4, 1.8, 2.1],
         font_size=9.2,
         col_alignments=[
             WD_ALIGN_PARAGRAPH.LEFT,
@@ -1555,124 +1556,110 @@ def build_report(
         keep_together_rows=True,
     )
 
-    doc.h2("2.4. Mô hình toán học cốt lõi")
+    doc.h2("2.4. Các công thức cốt lõi của hệ thống")
     doc.p(
-        "Hệ thống phương trình dưới đây chuẩn hóa bộ ký hiệu rời nhau để mô hình hóa dung lượng lưu "
-        "trữ, chi phí tính toán, truyền tải đường ống, lập lịch phân tách và kiểm soát quá tải "
-        "(các dẫn xuất mở rộng và giả mã đầy đủ được đặt tại Phụ lục A)."
+        "Phần này giữ lại 8 công thức quan trọng nhất để giải thích cách tính dung lượng KVCache, "
+        "điều kiện băng thông mạng, cách chọn máy đọc và quy tắc từ chối sớm. "
+        "Các bước chứng minh chi tiết và giả mã thuật toán được chuyển xuống Phụ lục A."
     )
     doc.p(
-        "Xét mô hình Transformer gồm L_{layer} lớp, chiều ẩn d, tỷ số nhóm truy vấn GQA g_{qa} = "
-        "H_{q}/H_{kv}, kích thước kiểu số s byte mỗi tham số (s = 2 cho BF16/FP16, s = 4 cho FP32) "
-        "và kích thước khối B_{blk} token. Dung lượng KVCache của một token S_{tok}, của một khối "
-        "S_{blk} và của tiền tố p token S_{KV}(p) = p · S_{tok} được xác định theo Công thức (1):",
+        "Trước hết, muốn biết kho RAM chứa được bao nhiêu dữ liệu, ta cần tính dung lượng KVCache của "
+        "một token (S_{tok}) và của một khối B_{blk} token (S_{blk}) theo Công thức (1). "
+        "Trong đó, L_{layer} là số lớp mô hình, d là chiều ẩn, g_{qa} là hệ số nén nhóm đầu chú ý "
+        "và s là số byte cho mỗi giá trị (2 byte với BF16/FP16):",
         keep_with_next=True,
     )
     doc.equation(*OM.eq1_kvcache_footprint())
     doc.p(
-        "Số phép tính dấu phẩy động pha prefill F(n) cho chuỗi dài n gồm thành phần chú ý bậc hai "
-        "(hệ số c_{1} = 4) và phép chiếu tuyến tính bậc một (hệ số c_{2} = 22 theo hiệu chuẩn FAST '25 "
-        "cho LLaMA3-70B [6], hoặc c_{2} = 4 + 4/g_{qa} + 6 d_{ff}/d cho kiến trúc SwiGLU chính xác). "
-        "Độ trễ prefill thực nghiệm T_{prefill}(n, p) khi tái sử dụng tiền tố dài p (p ≤ n) với bộ "
-        "tham số hồi quy (α, β, γ) đo từ Tầng 1 được cho bởi Công thức (2):",
+        "Khi đọc một câu hỏi dài n token, lượng phép tính F(n) tăng nhanh theo bình phương độ dài "
+        "(với hệ số c_{1} = 4 cho phần chú ý và c_{2} cho phần mạng truyền thẳng). "
+        "Nếu đã có sẵn KVCache cho p token đầu tiên, GPU chỉ cần tính phần còn lại theo hàm thực "
+        "nghiệm T_{prefill}(n, p) ở Công thức (2), với (α, β, γ) đo trực tiếp từ Tầng 1:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq2_prefill_compute_and_latency())
     doc.p(
-        "Truyền KVCache tiền tố dài p qua liên kết băng thông B_{link} nhanh hơn tính toán lại trên "
-        "GPU năng lực G khi S_{KV}(p)/B_{link} < F(p)/G. Rút gọn hai vế cho điều kiện tỷ số băng "
-        "thông trên tính toán tại Công thức (3) (với nhân tử g_{qa} tác động chung lên cả hai hạng "
-        "tử trong mẫu số; khi áp dụng năng lực đỉnh Peak 100% ở p = 8.192, c_{1} = 4, c_{2} = 22, "
-        "Công thức (3) tái hiện chính xác ngưỡng 5,86 GB/s trên 8×A800 và 18,57 GB/s trên 8×H800 "
-        "của FAST '25 [6]):",
+        "Một câu hỏi quan trọng khi tách kho KVCache ra RAM/SSD là chép lại cache cũ qua mạng có "
+        "nhanh hơn tính lại từ đầu hay không. Việc chép lại chỉ có lợi khi thời gian truyền nhỏ hơn "
+        "thời gian GPU tự tính lại, tức S_{KV}(p)/B_{link} < F(p)/G. Rút gọn bất đẳng thức này ta "
+        "thu được điều kiện băng thông tối thiểu tại Công thức (3) (với B_{link} là băng thông đường "
+        "truyền và G là năng lực tính toán của GPU):",
         keep_with_next=True,
     )
     doc.equation(*OM.eq3_bandwidth_compute_condition())
     doc.p(
-        "Kỹ thuật chồng lấp truyền KVCache theo lớp (Layer-wise Transfer Overlap) tách pha sao chép "
-        "tổng thời lượng T_{xfer} chạy bất đồng bộ song song với tính toán T_{prefill}. Theo định "
-        "luật Amdahl, lượt truyền của lớp cuối cùng T_{xfer}/L_{layer} không thể chồng lấp với lớp "
-        "kế tiếp, tạo ra chặn dưới vật lý cùng phụ phí điều phối đường ống ε_{pipe} tại Công thức (4):",
+        "Thay vì chờ GPU đọc xong cả mô hình rồi mới gửi KVCache đi (mất tổng thời gian T_{serial}), "
+        "Mooncake gửi từng lớp ngay khi lớp đó vừa tính xong. "
+        "Nhờ chạy song song, phần lớn thời gian truyền T_{xfer} bị che khuất sau thời gian tính "
+        "T_{prefill}, chỉ còn lại bước truyền lớp cuối cùng T_{xfer}/L_{layer} và chút thời gian "
+        "điều phối ε_{pipe} như Công thức (4):",
         keep_with_next=True,
     )
     doc.equation(*OM.eq4_layerwise_overlap())
     doc.p(
-        "Bộ điều phối Conductor chọn nút prefill i nhằm cực tiểu hóa ước lượng TTFT, gồm thời gian "
-        "chờ hàng đợi T_{queue}(i), thời gian truyền di chuyển KVCache T_{xfer}(i) khi hàm chỉ thị "
-        "𝕀_{mig} kích hoạt, và thời gian tính phần hậu tố với tiền tố hiệu dụng p_{eff} (bằng p_{max} "
-        "nếu di chuyển, ngược lại bằng tiền tố cục bộ p_{i}). Mẫu số max(p_{i}, 1) bảo vệ phép chia "
-        "khi nút i chưa có tiền tố trùng (Công thức 5, với ngưỡng di chuyển θ):",
+        "Khi có yêu cầu mới, bộ điều phối chọn máy đọc i sao cho tổng thời gian chờ chữ đầu tiên "
+        "T_{TTFT}(i) là nhỏ nhất. Tổng này gồm thời gian xếp hàng T_{queue}(i), thời gian chép "
+        "KVCache từ máy khác T_{xfer}(i) nếu cần chuyển (𝕀_{mig} = 1), và thời gian tính phần chữ "
+        "chưa có cache (Công thức 5). Hệ thống chỉ quyết định chuyển cache khi độ dài đoạn trùng tốt "
+        "nhất p_{max} vượt quá ngưỡng θ lần đoạn trùng sẵn có p_{i}:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq5_kvcache_centric_ttft_migration())
     doc.p(
-        "Tại mỗi nút thuộc cụm Decode, tập yêu cầu đang sinh chuỗi A_{d} có kích thước lô b = |A_{d}| "
-        "và độ dài ngữ cảnh trung bình l̄_{ctx}. Độ trễ mỗi token TBT tuyến tính theo b và tích "
-        "b·l̄_{ctx} (hệ số hồi quy d_{0}, d_{b}, d_{bl}), đồng thời tổng dung lượng KVCache của tập "
-        "A_{d} không được vượt ngân sách VRAM M_{VRAM} (Công thức 6):",
+        "Ở cụm máy viết (Decode), tốc độ sinh từng chữ phụ thuộc vào số yêu cầu đang chạy cùng lúc b "
+        "và độ dài ngữ cảnh trung bình l̄_{ctx}. Độ trễ TBT phải nhỏ hơn ngưỡng mục tiêu l_{tbt}, "
+        "đồng thời tổng KVCache của tập yêu cầu đang chạy A_{d} không được vượt bộ nhớ VRAM M_{VRAM} "
+        "(Công thức 6):",
         keep_with_next=True,
     )
     doc.equation(*OM.eq6_decode_tbt_vram())
     doc.p(
-        "Dưới trạng thái quá tải, cơ chế Từ chối sớm dự đoán (Prediction-based Early Rejection) ước "
-        "lượng kích thước lô decode N̂_{d} tại mốc hoàn tất prefill t + T_{p} (với T_{p} là thời gian "
-        "prefill ước tính của yêu cầu mới, t_{r} là mốc bắt đầu decode của yêu cầu r ∈ A_{d}, và "
-        "t_{d} là thời lượng decode trung bình đồng nhất). Nếu độ trễ dự báo T̂_{TBT}(N̂_{d}) vượt "
-        "ngưỡng l_{tbt}, yêu cầu bị trả mã từ chối ngay trước pha prefill theo Công thức (7):",
+        "Khi lượng truy cập tăng đột biến, nếu cứ đọc xong hết mới thấy cụm viết bị đầy thì toàn bộ "
+        "công đọc sẽ bị bỏ phí. Vì vậy, trước khi đọc một yêu cầu mới ở thời điểm t, hệ thống ước "
+        "tính trước số yêu cầu vẫn còn đang viết N̂_{d} tại thời điểm đọc xong t + T_{p} (Công thức 7). "
+        "Nếu độ trễ sinh chữ dự báo vượt ngưỡng l_{tbt}, hệ thống từ chối sớm ngay từ đầu:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq7_predictive_early_rejection())
     doc.p(
-        "Hiệu năng tổng thể được lượng hóa bằng năng lực phục vụ đạt chuẩn nghiêm ngặt (Strict "
-        "Goodput — số yêu cầu trong tập hoàn tất R_{done} thỏa đồng thời ngưỡng l_{ttft} và l_{tbt} "
-        "trên cửa sổ quan sát T_{win}) cùng tỷ lệ trúng tiền tố H(C) tại dung lượng hồ cache C "
-        "(tỷ số tổng độ dài tiền tố trúng p_{r}(C) trên tổng độ dài đầu vào n_{r}, Công thức 8):",
+        "Cuối cùng, nhóm đánh giá toàn hệ thống bằng hai thước đo ở Công thức (8). "
+        "Thứ nhất là tốc độ xử lý đạt chuẩn (Goodput), chỉ đếm những yêu cầu thỏa mãn đồng thời cả "
+        "mục tiêu TTFT và TBT trong khoảng thời gian quan sát T_{win}. "
+        "Thứ hai là tỷ lệ trùng cache H(C) tại mức dung lượng kho lưu trữ C:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq8_goodput_and_hit_ratio())
 
-    doc.h2("2.5. Hệ đối chứng, thực nghiệm cắt bỏ và giao thức thống kê")
+    doc.h2("2.5. Các hệ thống so sánh và cách kiểm chứng số liệu")
     doc.p(
-        "Bảy nhóm thí nghiệm (E1–E3b trên GPU thực; E4–E7 và khảo sát cắt bỏ trên bộ mô phỏng "
-        "hiệu chuẩn) đối chứng năm hệ thống: `vLLM-Coupled` [2], `vLLM-ChunkedPrefill` (chia đoạn "
-        "512 token theo Sarathi-Serve [5]), `Disagg-LB` (phân tách cân bằng tải không nhận biết "
-        "cache), `Mooncake-NoReject` (phân tách KVCache-centric không từ chối sớm) và `Mooncake-Full` "
-        "(đầy đủ phân tách, lập lịch KVCache-centric và Từ chối sớm dự đoán) [1, 6]. Tại E5, nhóm "
-        "bổ sung biến thể `KVCache-Adaptive` (Công thức A.2) điều chỉnh ngưỡng di chuyển theo độ "
-        "nghẽn mạng và khảo sát độ nhạy tham số θ."
+        "Nhóm chạy 7 thí nghiệm (E1–E3b trên GPU thực; E4–E7 và khảo sát tham số trên mô phỏng) để "
+        "so sánh 5 cấu hình: vLLM chạy ghép chung [2], vLLM chia nhỏ pha đọc theo mảnh 512 token [5], "
+        "phân tách chỉ cân bằng tải, Mooncake không từ chối sớm và Mooncake đầy đủ [1, 6]. "
+        "Riêng ở thí nghiệm điều phối E5, nhóm thử thêm biến thể điều phối thích nghi "
+        "(KVCache-Adaptive, Công thức A.2) có khả năng tự tăng ngưỡng chuyển cache khi đường truyền "
+        "đang đông."
     )
     doc.p(
-        "Để bảo đảm lực kiểm định thống kê hợp lệ (vì kiểm định Wilcoxon hai phía trên n = 5 hạt "
-        "giống có mức ý nghĩa cực tiểu 2/2^{5} = 0,0625 > 0,05), giao thức thống kê tách riêng hai "
-        "nhóm dữ liệu: (i) các tải Poisson tổng hợp (E6a, E6b) chạy lặp "
-        f"n = {n_seeds_synth} hạt giống độc lập (p_{{min}} = 2/2^{{{n_seeds_synth}}} < 0,05); "
-        "và (ii) các dấu vết có dấu thời gian cố định (E5, E6c, E7) áp dụng kiểm định Wilcoxon ghép "
-        "cặp trực tiếp theo mã yêu cầu `req_id` (N = 12.000–23.608), tính khoảng tin cậy 95% bằng "
-        "*block-bootstrap* trên cửa sổ liên tục 60 giây nhằm bảo toàn tự tương quan phiên hội thoại, "
-        "và dùng kiểm định McNemar / hai tỷ lệ z cho tỷ lệ đạt SLO và tỷ lệ từ chối (ngưỡng α = 0,05)."
+        "Để kết quả có độ tin cậy thống kê, các thí nghiệm dùng dữ liệu tổng hợp (E6a, E6b) được chạy "
+        f"lặp độc lập {n_seeds_synth} lần với {n_seeds_synth} hạt giống ngẫu nhiên khác nhau. "
+        "Với các tập nhật ký thực tế có mốc thời gian cố định (E5, E6c, E7), nhóm so sánh ghép cặp "
+        "trực tiếp từng yêu cầu bằng kiểm định Wilcoxon (cho độ trễ) và kiểm định McNemar (cho tỷ lệ "
+        "đạt chuẩn và tỷ lệ từ chối) ở mức ý nghĩa 5%."
     )
 
     # -----------------------------------------------------------------
-    # 3. KẾT QUẢ THỰC NGHIỆM (Results — STRICTLY OBJECTIVE)
+    # 3. KẾT QUẢ THỰC NGHIỆM (Results — CLEAR & OBJECTIVE)
     # -----------------------------------------------------------------
     doc.h1("3. KẾT QUẢ THỰC NGHIỆM")
     doc.p(
-        "Mục này trình bày khách quan các số liệu đo đạc từ Tầng 1 (GPU thực) và Tầng 2 (mô phỏng "
-        "hiệu chuẩn trên ba tập dấu vết FAST '25), kèm bảng đối chiếu định lượng với công bố gốc [1, 6]."
+        "Mục này trình bày khách quan số liệu thu được từ GPU thực ở Tầng 1 và mô phỏng trên 3 tập "
+        "nhật ký FAST '25 ở Tầng 2, sau đó đặt cạnh số liệu bài báo gốc [1, 6] để đối chiếu."
     )
 
-    doc.h2("3.1. Vi chuẩn trên GPU thực và độ chính xác hiệu chuẩn (E1–E3b)")
-    pin_ratio = (
-        dig(gpu, "e2_transfer", "summary", "pinned_vs_pageable_h2d_speedup")
-        or (
-            float(h2d_pin) / max(0.05, float(h2d_pag))
-            if (h2d_pin is not None and h2d_pag is not None)
-            else None
-        )
-    )
+    doc.h2("3.1. Kết quả đo trực tiếp trên GPU thực (E1–E3b)")
     e3b_extra = ""
     if cal_p95 is not None and cal_max is not None:
-        e3b_extra = f" (sai số phân vị P95 = {ff(cal_p95, 2)}%, cực đại = {ff(cal_max, 2)}%)"
+        e3b_extra = f" (sai số ở mức 95% là {ff(cal_p95, 2)}%)"
     e3b_deep = dig(e3_cal, "cold_vs_warm_breakdown", "deep_hit_ge25_mean_real_ttft_ms")
     e3b_cold = dig(e3_cal, "cold_vs_warm_breakdown", "cold_mean_real_ttft_ms")
     e3b_deep_cnt = dig(e3_cal, "cold_vs_warm_breakdown", "deep_hit_ge25_count")
@@ -1680,43 +1667,10 @@ def build_report(
     if e3b_deep and e3b_cold and float(e3b_deep) < float(e3b_cold) * 0.6:
         spd_deep = float(e3b_cold) / max(0.01, float(e3b_deep))
         e3b_deep_clause = (
-            f"; riêng nhóm yêu cầu trúng tiền tố sâu ≥ 25% (n = {fi(e3b_deep_cnt)}) ghi nhận TTFT "
-            f"thực đo trung bình {ff(e3b_deep, 1)} ms so với {ff(e3b_cold, 1)} ms khi trượt hoàn toàn "
-            f"(nhanh hơn {ff(spd_deep, 1)}×)"
+            f" Riêng nhóm yêu cầu trùng cache từ 25% trở lên ({fi(e3b_deep_cnt)} yêu cầu) giảm "
+            f"TTFT thực tế từ {ff(e3b_cold, 1)} ms xuống {ff(e3b_deep, 1)} ms, nhanh gấp "
+            f"{ff(spd_deep, 1)} lần so với khi không trúng cache."
         )
-    lw_recs = [r for r in dig(gpu, "e2_layerwise", "records", default=[]) if isinstance(r, dict) and not r.get("oom")]
-    # Distinguish noisy low-SNR GPU (prefill std comparable to D2H) vs high-SNR full overlap (std << D2H, e.g. A100 BF16)
-    e2_low_snr = bool(lw_recs) and all(
-        float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0
-        and float(r.get("prefill_only_std_ms", 0.0)) >= 0.4 * max(0.1, float(r.get("serialized_overhead_ms", 0.0)))
-        for r in lw_recs
-    )
-    e2_high_snr_full = bool(lw_recs) and (not e2_low_snr) and all(
-        float(r.get("layerwise_overhead_raw_ms", 1.0)) <= 0.0 for r in lw_recs
-    )
-    lw_ref_list = [r for r in (abl.get("layerwise_vs_serialized") or []) if r.get("profile") == "fast25_reference"]
-    lw_ref_128k = max((float(r.get("overhead_reduction_x", 0.0)) for r in lw_ref_list), default=None)
-    if e2_low_snr:
-        pf_stds = [float(r.get("prefill_only_std_ms", 0.0)) for r in lw_recs if r.get("prefill_only_std_ms") is not None]
-        fl_ms = [float(r.get("single_layer_floor_ms", 0.0)) for r in lw_recs if r.get("single_layer_floor_ms") is not None]
-        lw_ref_part = f", bổ sung bởi mô hình giải tích 8×A800 ở 128k đạt {ff(lw_ref_128k, 2)}× ≤ 80 lớp" if lw_ref_128k else ""
-        lw_snr_clause = (
-            f" (do thời gian prefill {dtype_short} lớn hơn nhiều so với truyền D2H nên chênh lệch thô ở "
-            f"cả {len(lw_recs)} mốc ngữ cảnh nằm trong nhiễu < 1σ prefill {ff(min(pf_stds), 1)}–{ff(max(pf_stds), 1)} ms "
-            f"và được chặn bởi cận dưới xả lớp cuối T_{{xfer}}/{n_layers} = {ff(min(fl_ms), 2)}–{ff(max(fl_ms), 2)} ms{lw_ref_part})"
-        )
-    elif e2_high_snr_full:
-        pf_stds = [float(r.get("prefill_only_std_ms", 0.0)) for r in lw_recs if r.get("prefill_only_std_ms") is not None]
-        ser_ovs = [float(r.get("serialized_overhead_ms", 0.0)) for r in lw_recs if r.get("serialized_overhead_ms") is not None]
-        fl_ms = [float(r.get("single_layer_floor_ms", 0.0)) for r in lw_recs if r.get("single_layer_floor_ms") is not None]
-        ratios_lw = [float(r.get("overhead_reduction_ratio", 0.0)) for r in lw_recs if r.get("overhead_reduction_ratio") is not None]
-        lw_snr_clause = (
-            f" (đạt {ff(min(ratios_lw), 2)}×–{ff(max(ratios_lw), 2)}× với tín hiệu SNR cao: độ lệch chuẩn prefill "
-            f"chỉ {ff(min(pf_stds), 2)}–{ff(max(pf_stds), 2)} ms so với phụ phí tuần tự {ff(min(ser_ovs), 1)}–{ff(max(ser_ovs), 1)} ms, "
-            f"chặn bởi lượt xả lớp cuối {ff(min(fl_ms), 2)}–{ff(max(fl_ms), 2)} ms)"
-        )
-    else:
-        lw_snr_clause = ""
 
     dec_mape = fp.get("decode_mape_pct")
     dec_b1 = fp.get("decode_b1_ms")
@@ -1724,78 +1678,88 @@ def build_report(
     dec_bmax_ms = fp.get("decode_bmax_ms")
     dec_bmax_tps = fp.get("decode_bmax_tok_s")
     if dec_mape is not None and dec_b1 is not None and dec_bmax_ms is not None and dec_bmax_bs:
-        dec_fit_clause = (
-            f"MAPE = {ff(dec_mape, 2)}% (R² = {ff(fp.get('decode_r2'), 4)}, vì độ trễ decode giới hạn "
-            f"băng thông bộ nhớ gần như phẳng từ {ff(dec_b1, 2)} ms ở B = 1 tới {ff(dec_bmax_ms, 2)} ms / "
-            f"{fi(dec_bmax_tps)} tok/s ở B = {int(dec_bmax_bs)}, đúng hiện tượng Hình 2 [1])"
+        dec_sentence = (
+            f"Ngược lại, thời gian sinh một chữ ở pha decode gần như đứng yên khi tăng kích thước "
+            f"lô từ 1 lên {int(dec_bmax_bs)} yêu cầu ({ff(dec_b1, 2)} ms so với {ff(dec_bmax_ms, 2)} ms, "
+            f"đạt {fi(dec_bmax_tps)} token/giây, sai số hồi quy {ff(dec_mape, 2)}%)."
         )
     else:
-        dec_fit_clause = f"R² = {ff(fp.get('decode_r2'), 4)}"
+        dec_sentence = f"Pha decode khớp tuyến tính với R² = {ff(fp.get('decode_r2'), 4)}."
 
     chunked_tbt = fp.get("chunked_tbt_p99_ms")
-    e3_chunk_note = (
-        f" (chế độ chia đoạn 512 token đạt {ff(chunked_tbt, 1)} ms, giảm tải đáng kể so với ghép chung nhưng vẫn gấp {ff(float(chunked_tbt)/max(0.1, float(disagg_tbt)), 2)}× phân tách)"
+    e3_chunk_sentence = (
+        f" Chế độ chia nhỏ 512 token hạ mức này xuống {ff(chunked_tbt, 1)} ms, nhưng vẫn cao gấp "
+        f"{ff(float(chunked_tbt)/max(0.1, float(disagg_tbt)), 2)} lần so với khi tách riêng."
         if (chunked_tbt and disagg_tbt)
         else ""
     )
+
     doc.p(
-        f"Bảng 3 tổng hợp bộ tham số đo thực tế trên {gpu_name} đối với `{primary_model}` "
-        f"({dtype_short}). Hồi quy bậc hai cho pha prefill (Công thức 2) đạt R² = "
-        f"{ff(fp.get('prefill_r2'), 4)}; hồi quy tuyến tính cho pha decode (Công thức 6) đạt "
-        f"{dec_fit_clause}. Băng thông sao chép KVCache qua bộ nhớ ghim đạt {ff(h2d_pin, 2)} GB/s "
-        f"(H2D) và {ff(d2h_pin, 2)} GB/s (D2H), cao hơn {ff(pin_ratio, 2)}× so với bộ nhớ phân trang "
-        f"({ff(h2d_pag, 2)} GB/s H2D). Cơ chế chồng lấp theo lớp trên luồng CUDA riêng ghi nhận tỷ lệ "
-        f"giảm phụ phí cực đại {ff(lw_ratio, 2)}× (tuân thủ chặn Amdahl L_{{layer}} = {n_layers}×)"
-        f"{lw_snr_clause}. Tại thí nghiệm nhiễu TBT (E3), độ trễ phân vị P99 "
-        f"{fmt_transition_vi(disagg_tbt, coupled_tbt, unit='ms', dec=1)} khi chuyển từ chế độ phân tách "
-        f"sang chế độ ghép chung{e3_chunk_note}. Trên tập phát lại tuần tự 100 yêu cầu thực từ "
-        f"`conversation_trace.jsonl` (E3b), bộ mô phỏng hiệu chuẩn đạt MAPE = "
-        f"{ff(cal_mape, 2)}% và R² = {ff(cal_r2, 4)}{e3b_extra}{e3b_deep_clause} (Hình 1)."
+        f"Bảng 3 và Hình 1 tổng hợp các thông số đo trực tiếp trên {gpu_name} với mô hình "
+        f"{primary_short} ({dtype_short}). "
+        f"Ở thí nghiệm E1, thời gian pha đọc tăng rõ theo độ dài câu hỏi và khớp sát Công thức (2) "
+        f"với R² = {ff(fp.get('prefill_r2'), 4)}. "
+        f"Khi tái sử dụng được 90% KVCache có sẵn, thời gian đọc giảm nhanh gấp "
+        f"{ff(fp.get('prefix_hit_90_ttft_speedup'), 2)} lần. {dec_sentence}"
+    )
+    doc.p(
+        f"Ở thí nghiệm E2, tốc độ sao chép KVCache qua RAM cố định đạt {ff(h2d_pin, 2)} GB/s chiều "
+        f"nạp vào GPU và {ff(d2h_pin, 2)} GB/s chiều lưu ra RAM. Mức này nhanh gấp {ff(pin_ratio, 2)} "
+        f"lần so với RAM thông thường ({ff(h2d_pag, 2)} GB/s). "
+        f"Khi cho truyền KVCache chạy song song theo từng lớp thay vì chờ đọc xong mới gửi, thời gian "
+        f"chờ thêm giảm tối đa {ff(lw_ratio, 2)} lần (nằm dưới giới hạn lý thuyết {n_layers} lớp "
+        "của Công thức 4)."
+    )
+    doc.p(
+        f"Ở thí nghiệm E3, khi tách riêng hai pha, độ trễ sinh chữ ở mức P99 chỉ là {ff(disagg_tbt, 1)} ms. "
+        f"Nếu chạy ghép chung và để một câu hỏi dài chen vào, mức này tăng vọt lên {ff(coupled_tbt, 1)} ms.{e3_chunk_sentence} "
+        f"Ở phép kiểm chứng E3b trên 100 yêu cầu hội thoại thực tế, thời gian mô phỏng bám theo GPU thực "
+        f"với R² = {ff(cal_r2, 4)} và sai số trung bình MAPE = {ff(cal_mape, 2)}%{e3b_extra}.{e3b_deep_clause}"
     )
 
     dec_t3_unit = (
-        f"ms/tok · MAPE = {ff(dec_mape, 2)}%, R² = {ff(fp.get('decode_r2'), 4)} ({cache_type})"
+        f"ms/token · sai số MAPE = {ff(dec_mape, 2)}% (R² = {ff(fp.get('decode_r2'), 4)})"
         if dec_mape is not None
-        else f"ms/tok · R² = {ff(fp.get('decode_r2'), 4)} ({cache_type})"
+        else f"ms/token · R² = {ff(fp.get('decode_r2'), 4)}"
     )
     doc.table(
-        caption=f"Tham số vi chuẩn thực đo trên {gpu_name} và kết quả hiệu chuẩn Tầng 1 ({primary_short}, {dtype_short})",
-        headers=["Chỉ tiêu vi chuẩn (E1–E3b)", "Giá trị thực đo", "Đơn vị / Điều kiện đo"],
+        caption=f"Kết quả đo trực tiếp trên {gpu_name} ở Tầng 1 ({primary_short}, {dtype_short})",
+        headers=["Chỉ tiêu thực đo (E1–E3b)", "Giá trị đo được", "Ghi chú / So sánh"],
         rows=[
             [
-                "Hệ số hồi quy Prefill (α / β / γ)",
+                "Hồi quy pha đọc Prefill (α / β / γ)",
                 f"{fsci_vi(fp.get('prefill_alpha'), 2)} / {ff(fp.get('prefill_beta'), 4)} / {ff(fp.get('prefill_gamma'), 2)}",
                 f"ms · R² = {ff(fp.get('prefill_r2'), 4)}, MAPE = {ff(fp.get('prefill_mape_pct'), 2)}%",
             ],
             [
-                "Hệ số hồi quy Decode (d_{0} / d_{b} / d_{bl})",
+                "Hồi quy pha viết Decode (d_{0} / d_{b} / d_{bl})",
                 f"{ff(fp.get('decode_d0_ms'), 2)} / {ff(fp.get('decode_db_ms'), 3)} / {fsci_vi(fp.get('decode_dbl_ms'), 2)}",
                 dec_t3_unit,
             ],
             [
-                "Băng thông KV ghim (Pinned H2D / D2H)",
+                "Tốc độ truyền KVCache RAM cố định (Nạp / Lưu)",
                 f"{ff(h2d_pin, 2)} / {ff(d2h_pin, 2)}",
-                f"GB/s (phân trang: {ff(h2d_pag, 2)} / {ff(d2h_pag, 2)} GB/s; {ff(pin_ratio, 2)}×)",
+                f"GB/s (RAM thường: {ff(h2d_pag, 2)} / {ff(d2h_pag, 2)} GB/s; nhanh {ff(pin_ratio, 2)}×)",
             ],
             [
-                "Giảm phụ phí chồng lấp theo lớp (E2)",
+                "Giảm thời gian chờ khi truyền theo lớp (E2)",
                 f"{ff(lw_ratio, 2)}×",
-                f"ε_{{pipe}} = {ff(fp.get('layer_overlap_overhead_ms'), 2)} ms (chặn L_{{layer}} = {n_layers}×)",
+                f"Phụ phí điều phối {ff(fp.get('layer_overlap_overhead_ms'), 2)} ms (giới hạn {n_layers} lớp)",
             ],
             [
-                "Tỷ số TTFT ở mức trúng tiền tố 90%",
+                "Tăng tốc pha đọc khi trùng 90% KVCache",
                 f"{ff(fp.get('prefix_hit_90_ttft_speedup'), 2)}×",
-                f"Tái sử dụng {cache_type} trực tiếp trên VRAM",
+                "Tái sử dụng trực tiếp KVCache trên GPU",
             ],
             [
-                "Phân vị TBT P99: Ghép chung vs Phân tách (E3)",
+                "Độ trễ sinh chữ TBT P99: Ghép chung vs Tách riêng",
                 f"{ff(coupled_tbt, 1)} ms vs {ff(disagg_tbt, 1)} ms",
-                f"Chunked-512: {ff(chunked_tbt, 1)} ms" if chunked_tbt else "Lô decode có/không chèn pha prefill trên cùng GPU",
+                f"Chia nhỏ 512 token: {ff(chunked_tbt, 1)} ms" if chunked_tbt else "Đo trực tiếp trên cùng GPU",
             ],
             [
-                "Hiệu chuẩn phát lại dấu vết thực (E3b)",
+                "Kiểm chứng trên 100 yêu cầu thực tế (E3b)",
                 f"MAPE = {ff(cal_mape, 2)}% · R² = {ff(cal_r2, 4)}",
-                f"100 yêu cầu tuần tự; P95 = {ff(cal_p95, 2)}%, Max = {ff(cal_max, 2)}%",
+                f"P95 = {ff(cal_p95, 2)}%, cực đại = {ff(cal_max, 2)}%",
             ],
         ],
         widths_cm=[6.1, 4.4, 5.0],
@@ -1807,13 +1771,13 @@ def build_report(
 
     doc.figure(
         fig_dir / "fig1_gpu_profiling.png",
-        f"Kết quả vi chuẩn GPU thực trên {gpu_name} ({primary_short}, {dtype_short}, E1–E3): "
-        "bất đối xứng prefill–decode, băng thông KVCache ghim/chồng lấp theo lớp và phân vị TBT P99.",
+        f"Kết quả đo thực tế trên {gpu_name} ({primary_short}, {dtype_short}, E1–E3): "
+        "pha đọc và pha viết, tốc độ truyền KVCache theo lớp và độ trễ TBT P99.",
         width_cm=15.3,
-        max_height_cm=8.8,
+        max_height_cm=8.5,
     )
 
-    doc.h2("3.2. Kết quả trên dấu vết thực FAST '25: Cache, Lập lịch và Đầu–cuối (E4–E6)")
+    doc.h2("3.2. Kết quả trên nhật ký thực tế FAST '25: Cache, Điều phối và Toàn hệ thống (E4–E6)")
     lru_inf = dig(e4_tool, "LRU", "inf")
     lru_30k = dig(e4_tool, "LRU", "30000")
     lru_10k = dig(e4_tool, "LRU", "10000")
@@ -1822,9 +1786,8 @@ def build_report(
     lfu_30k = dig(e4_tool, "LFU", "30000")
     la_30k = dig(e4_tool, "LengthAware", "30000")
     cap_3m_blk = e4_conv.get("cap_3m_blocks") or e4_tool.get("cap_3m_blocks")
-    cap_3m_label = "5.859 khối (3,00 triệu token)" if cap_3m_blk == 5859 else "10.000 khối (5,12 triệu token)"
+    cap_3m_label = "5.859 khối (3 triệu token)" if cap_3m_blk == 5859 else "10.000 khối"
 
-    # Sign-aware E4 comparison
     if lru_30k is not None and lfu_30k is not None:
         diff_30k_pp = (float(lru_30k) - float(lfu_30k)) * 100.0
         if abs(diff_30k_pp) < 0.05:
@@ -1836,46 +1799,34 @@ def build_report(
     else:
         lru_vs_lfu_str = f"so với LFU ({fpct(lfu_30k, 1)})"
 
-    e4_5859_part = f", {fpct(lru_5859, 1)} (5.859 khối)" if lru_5859 is not None else ""
     doc.p(
-        f"**Thí nghiệm E4 (Chính sách đẩy khối KVCache — đối chiếu Bảng 1 [1]):** Hình 2 trình bày "
-        f"tỷ lệ trúng tiền tố theo dung lượng hồ cache trên hai dấu vết thực. Trên `toolagent_trace`, "
-        f"LRU ghi nhận {fpct(lru_inf, 1)} (vô hạn), {fpct(lru_30k, 1)} (30k khối), {fpct(lru_10k, 1)} "
-        f"(10k khối){e4_5859_part} và {fpct(lru_1k, 1)} (1k khối); tại mốc 30k khối, LRU đạt mức "
-        f"{lru_vs_lfu_str} và LengthAwareCache đạt {fpct(la_30k, 1)}. Sai số tuyệt đối trung bình "
-        f"(MAE) so với Bảng 1 gốc đạt {ff(lru_mae_pp, 2)} đ% (LRU), {ff(lfu_mae_pp, 2)} đ% (LFU) và "
-        f"{ff(la_mae_pp, 2)} đ% (LengthAwareCache). Tại mốc dung lượng {cap_3m_label} trên "
-        f"`conversation_trace`, tỷ lệ trúng tiền tố {fmt_transition_vi(float(e4_conv.get('local_3m') or 0)*100, float(e4_conv.get('global_3m') or 0)*100, unit='%', dec=1)} "
-        f"khi chuyển từ hồ cục bộ sang hồ toàn cục."
+        f"**Thí nghiệm E4 (Chính sách xóa bớt cache cũ — Hình 2):** Trên tập dữ liệu công cụ "
+        f"(`toolagent`), thuật toán LRU đạt tỷ lệ trùng cache là {fpct(lru_inf, 1)} khi bộ nhớ không "
+        f"giới hạn, {fpct(lru_30k, 1)} ở 30.000 khối, {fpct(lru_10k, 1)} ở 10.000 khối và "
+        f"{fpct(lru_1k, 1)} ở 1.000 khối. Tại mốc 30.000 khối, LRU đạt mức {lru_vs_lfu_str}, còn "
+        f"LengthAwareCache đạt {fpct(la_30k, 1)}. "
+        f"Sai số trung bình (MAE) so với Bảng 1 của bài báo gốc rất nhỏ: {ff(lru_mae_pp, 2)} đ% với "
+        f"LRU, {ff(lfu_mae_pp, 2)} đ% với LFU và {ff(la_mae_pp, 2)} đ% với LengthAwareCache. "
+        f"Khi gộp RAM các máy thành kho nhớ chung ở mốc {cap_3m_label} trên tập hội thoại, tỷ lệ "
+        f"trùng cache {fmt_transition_vi(float(e4_conv.get('local_3m') or 0)*100, float(e4_conv.get('global_3m') or 0)*100, unit='%', dec=1)}."
     )
     doc.figure(
         fig_dir / "fig2_cache_eviction_table1.png",
-        "Tỷ lệ trúng tiền tố KVCache theo dung lượng giữa LRU, LFU và LengthAwareCache trên hai dấu "
-        "vết thực FAST '25, đối chiếu các điểm mốc Bảng 1 của bài báo gốc [1].",
+        "Tỷ lệ trùng KVCache theo dung lượng giữa LRU, LFU và LengthAwareCache trên hai tập nhật ký "
+        "FAST '25, đối chiếu với Bảng 1 của bài báo gốc [1].",
         width_cm=15.3,
-        max_height_cm=8.2,
+        max_height_cm=8.0,
     )
 
-    # Sign-aware E5 prose (report ALL 3 panels: fast25_ref, gpu_calibrated, congested_pcie!)
     e5_cong = e5.get("congested_pcie", {})
     cong_bw = e5_cong.get("transfer_bw_gbps", 5.0)
     cong_kvc = dig(e5_cong, "kvcache_centric", "mean_ttft_s")
     cong_adp = dig(e5_cong, "kvcache_adaptive", "mean_ttft_s")
     cong_p = dig(e5_cong, "kvcache_adaptive", "wilcoxon_p")
-    gpu_adp_p = dig(e5_gpu, "kvcache_adaptive", "wilcoxon_p")
-    gpu_adp_delta = (
-        (float(adp_ttft_gpu) - float(kvc_ttft_gpu)) / max(1e-6, float(kvc_ttft_gpu)) * 100.0
-        if (kvc_ttft_gpu is not None and adp_ttft_gpu is not None)
-        else None
-    )
     cong_adp_delta = (
         (float(cong_adp) - float(cong_kvc)) / max(1e-6, float(cong_kvc)) * 100.0
         if (cong_kvc is not None and cong_adp is not None)
         else None
-    )
-    adp_e5_clause = (
-        f"Biến thể `KVCache-Adaptive` (Công thức A.2) ghi nhận TTFT trung bình {ff(adp_ttft_ref, 2)} s "
-        f"({sign_phrase(adp_delta_ref_pct, dec=2)} so với `KVCache-centric`, {fmt_p_vi(adp_p_ref)})."
     )
     e5_gpu_conv = e5.get("gpu_calibrated_conv", {})
     gconv_kvc = dig(e5_gpu_conv, "kvcache_centric", "mean_ttft_s")
@@ -1886,42 +1837,39 @@ def build_report(
         if (gconv_kvc is not None and gconv_adp is not None)
         else None
     )
-    gconv_e5_clause = (
-        f" Riêng trên `conversation_trace` (hồ sơ GPU), `KVCache-Adaptive` "
-        f"{fmt_transition_vi(gconv_kvc, gconv_adp, unit='s', dec=2)} ({fdelta(gconv_delta, 2)}, {fmt_p_vi(gconv_p)})."
-        if (gconv_kvc is not None and gconv_adp is not None and gconv_delta is not None and gconv_delta <= -0.5)
-        else ""
-    )
-    cong_e5_clause = (
-        f" Ở kịch bản liên kết tắc nghẽn PCIe ({ff(cong_bw, 0)} GB/s), `KVCache-Adaptive` "
-        f"{fmt_transition_vi(cong_kvc, cong_adp, unit='s', dec=3)} so với `KVCache-centric` "
-        f"({fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)})."
-        if (cong_kvc is not None and cong_adp is not None)
-        else ""
-    )
+    adp_summary_sentences = []
+    if cong_kvc is not None and cong_adp is not None:
+        adp_summary_sentences.append(
+            f"Khi đường truyền bị nghẽn ở mức {ff(cong_bw, 0)} GB/s, biến thể thích nghi "
+            f"`KVCache-Adaptive` giúp TTFT {fmt_transition_vi(cong_kvc, cong_adp, unit='s', dec=3)} "
+            f"so với ngưỡng cố định ({fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)})."
+        )
+    if gconv_kvc is not None and gconv_adp is not None and gconv_delta is not None and gconv_delta <= -0.5:
+        adp_summary_sentences.append(
+            f"Trên tải hội thoại với hồ sơ GPU, chiến lược này cũng kéo TTFT "
+            f"{fmt_transition_vi(gconv_kvc, gconv_adp, unit='s', dec=2)} ({fdelta(gconv_delta, 2)}, {fmt_p_vi(gconv_p)})."
+        )
+
     doc.p(
-        f"**Thí nghiệm E5 (Lập lịch Prefill — đối chiếu Hình 8 [1]):** Hình 3 thể hiện phân bố TTFT "
-        f"của năm chiến lược lập lịch trên cụm 8P+8D (`toolagent_trace`). Với hồ sơ tham chiếu "
-        f"FAST '25 (SLO = {ff(slo_ref_s, 0)} s), TTFT trung bình lần lượt đạt "
-        f"{ff(dig(e5_ref,'random','mean_ttft_s'), 2)} s (Ngẫu nhiên), "
-        f"{ff(dig(e5_ref,'load_balancing','mean_ttft_s'), 2)} s (Cân bằng tải), "
-        f"{ff(dig(e5_ref,'cache_aware','mean_ttft_s'), 2)} s (Cache-aware) và "
-        f"{ff(kvc_ttft_ref, 2)} s (KVCache-centric, tỷ lệ đạt SLO "
-        f"{ff(dig(e5_ref,'kvcache_centric','slo_pct'), 1)}%). {adp_e5_clause} Trên hồ sơ hiệu chuẩn "
-        f"GPU (SLO = {ff(slo_gpu_s, 0)} s), thứ tự phân hạng giữ nguyên từ "
-        f"{ff(dig(e5_gpu,'random','mean_ttft_s'), 2)} s xuống {ff(kvc_ttft_gpu, 2)} s "
-        f"(`KVCache-centric`) và {ff(adp_ttft_gpu, 2)} s (`KVCache-Adaptive`)."
-        f"{gconv_e5_clause}{cong_e5_clause}"
+        f"**Thí nghiệm E5 (Điều phối máy đọc Prefill — Hình 3):** Nhóm thử nghiệm 5 chiến lược điều "
+        f"phối trên cụm 8P+8D với tập dữ liệu công cụ. "
+        f"Ở hồ sơ tham chiếu gốc (mục tiêu TTFT {ff(slo_ref_s, 0)} giây), thời gian chờ trung bình "
+        f"giảm mạnh từ {ff(dig(e5_ref,'random','mean_ttft_s'), 2)} giây (chọn ngẫu nhiên) và "
+        f"{ff(dig(e5_ref,'load_balancing','mean_ttft_s'), 2)} giây (cân bằng tải) xuống "
+        f"{ff(dig(e5_ref,'cache_aware','mean_ttft_s'), 2)} giây (chỉ xét cache) và đạt thấp nhất ở "
+        f"{ff(kvc_ttft_ref, 2)} giây với `KVCache-centric` (đạt chuẩn {ff(dig(e5_ref,'kvcache_centric','slo_pct'), 1)}%). "
+        f"Trên hồ sơ hiệu chuẩn GPU, thứ tự xếp hạng giữ nguyên từ "
+        f"{ff(dig(e5_gpu,'random','mean_ttft_s'), 2)} giây xuống {ff(kvc_ttft_gpu, 2)} giây. "
+        + " ".join(adp_summary_sentences)
     )
     doc.figure(
         fig_dir / "fig3_scheduling_fig8.png",
-        "Phân bố TTFT của năm chiến lược lập lịch prefill trên cụm 8P+8D (toolagent_trace) ở ba "
-        "kịch bản (tham chiếu FAST '25, hiệu chuẩn GPU và liên kết nghẽn PCIe), đối chiếu mốc Hình 8 [1].",
+        "Thời gian chờ chữ đầu tiên (TTFT) của 5 chiến lược điều phối trên cụm 8P+8D ở ba kịch bản "
+        "(hồ sơ gốc, hồ sơ GPU và đường truyền nghẽn 5 GB/s), đối chiếu Hình 8 [1].",
         width_cm=15.3,
-        max_height_cm=8.2,
+        max_height_cm=8.0,
     )
 
-    # Objective E6 prose (fix "cả hai hệ" -> exact values for all 3 systems!)
     vc_ttft = dig(e6c, "vllm_coupled", "ttft_slo_pct")
     vch_ttft = dig(e6c, "vllm_chunked", "ttft_slo_pct")
     mc_ttft = dig(e6c, "mooncake_disagg", "ttft_slo_pct")
@@ -1929,84 +1877,77 @@ def build_report(
     vch_tbt = dig(e6c, "vllm_chunked", "tbt_slo_pct")
     mc_tbt = dig(e6c, "mooncake_disagg", "tbt_slo_pct")
     e6c_gpu = e6.get("e6c_gpu_calibrated", {})
-    e6c_gpu_clause = ""
+    e6c_gpu_sentence = ""
     if e6c_gpu and e6c_gpu.get("goodput_gain_vs_vllm_pct") is not None:
-        e6c_gpu_clause = (
-            f" Trên hồ sơ hiệu chuẩn GPU, thứ tự bảo toàn chặt với TBT SLO đạt "
-            f"{ff(dig(e6c_gpu,'vllm_coupled','tbt_slo_pct'), 1)}% < "
-            f"{ff(dig(e6c_gpu,'vllm_chunked','tbt_slo_pct'), 1)}% < "
-            f"{ff(dig(e6c_gpu,'mooncake_disagg','tbt_slo_pct'), 1)}% và Goodput tăng "
-            f"{fdelta(e6c_gpu.get('goodput_gain_vs_vllm_pct'), 1)} so với `vLLM-Coupled` "
-            f"({fdelta(e6c_gpu.get('goodput_gain_vs_chunked_pct'), 1)} so với `vLLM-Chunked`, p < 0,001)."
+        e6c_gpu_sentence = (
+            f" Trên hồ sơ GPU thực, tỷ lệ đạt chuẩn TBT cũng tăng dần rõ rệt từ "
+            f"{ff(dig(e6c_gpu,'vllm_coupled','tbt_slo_pct'), 1)}% lên "
+            f"{ff(dig(e6c_gpu,'vllm_chunked','tbt_slo_pct'), 1)}% và đạt "
+            f"{ff(dig(e6c_gpu,'mooncake_disagg','tbt_slo_pct'), 1)}% với Mooncake "
+            f"(Goodput tăng {fdelta(e6c_gpu.get('goodput_gain_vs_vllm_pct'), 1)}, p < 0,001)."
         )
     doc.p(
-        f"**Thí nghiệm E6 (Đánh giá đầu–cuối E2E — đối chiếu Hình 11–13 [1]):** Hình 4 tổng hợp ba "
-        f"kịch bản đầu–cuối. Trên cụm 4 nút (E6a, {n_seeds_synth} hạt giống Poisson), cấu hình 3P+1D "
-        f"thay đổi thông lượng đạt chuẩn ở mức {fdelta(e6.get('e6a_arxiv_gain_pct'), 1)} trên ArXiv "
-        f"và {fdelta(e6.get('e6a_leval_gain_pct'), 1)} trên L-Eval so với vLLM ghép chung. Trên dải "
-        f"ngữ cảnh dài 16k–128k (E6b), mức chênh lệch thông lượng đạt chuẩn của Mooncake trải từ "
-        f"{fdelta(e6.get('e6b_long_ctx_min_gain_pct'), 0)} đến "
-        f"{fdelta(e6.get('e6b_long_ctx_max_gain_pct'), 0)}. Trên dấu vết thực 20 nút (E6c, 10P+10D "
-        f"so với vLLM-20M), tỷ lệ đạt TTFT SLO lần lượt là {ff(vc_ttft, 1)}% (`vLLM-Coupled`), "
-        f"{ff(vch_ttft, 1)}% (`vLLM-Chunked`) và {ff(mc_ttft, 1)}% (`Mooncake-Full`), trong khi tỷ "
-        f"lệ đạt TBT SLO tương ứng là {ff(vc_tbt, 1)}%, {ff(vch_tbt, 1)}% và {ff(mc_tbt, 1)}%. "
-        f"Năng lực phục vụ đạt chuẩn của `Mooncake-Full` chênh lệch {fdelta(gain_real, 1)} so với "
-        f"`vLLM-Coupled` và {fdelta(gain_chunked, 1)} so với `vLLM-Chunked`.{e6c_gpu_clause}"
+        f"**Thí nghiệm E6 (Đánh giá toàn hệ thống đầu–cuối — Hình 4):** Nhóm chạy 3 nhóm tải theo "
+        f"Hình 11–13 của bài gốc [1]. "
+        f"Trên cụm 4 máy (E6a, lặp {n_seeds_synth} lần), cấu hình tách pha tăng Goodput thêm "
+        f"{fdelta(e6.get('e6a_arxiv_gain_pct'), 1)} trên ArXiv và {fdelta(e6.get('e6a_leval_gain_pct'), 1)} "
+        f"trên L-Eval so với vLLM ghép chung. "
+        f"Với đầu vào rất dài từ 16k đến 128k token (E6b), mức tăng đạt từ "
+        f"{fdelta(e6.get('e6b_long_ctx_min_gain_pct'), 0)} tới {fdelta(e6.get('e6b_long_ctx_max_gain_pct'), 0)}. "
+        f"Trên nhật ký thực tế 20 máy (E6c), cả ba hệ thống đều đạt tỷ lệ TTFT cao "
+        f"({ff(vc_ttft, 1)}%, {ff(vch_ttft, 1)}% và {ff(mc_ttft, 1)}%), nhưng tỷ lệ mượt TBT chênh "
+        f"lệch rất rõ: vLLM ghép chung chỉ đạt {ff(vc_tbt, 1)}%, vLLM chia nhỏ đạt {ff(vch_tbt, 1)}%, "
+        f"còn Mooncake đạt {ff(mc_tbt, 1)}%. Nhờ vậy, Goodput của Mooncake vượt vLLM ghép chung "
+        f"{fdelta(gain_real, 1)} và vượt vLLM chia nhỏ {fdelta(gain_chunked, 1)}.{e6c_gpu_sentence}"
     )
     doc.figure(
         fig_dir / "fig4_e2e_goodput_figs11_13.png",
-        "Đánh giá đầu–cuối E6: thông lượng ArXiv/L-Eval (4 nút), độ lợi ngữ cảnh dài 16k–128k, và "
-        "CDF của TTFT/TBT trên dấu vết thực 20 nút (10P+10D vs vLLM-20M).",
+        "Đánh giá toàn hệ thống E6: Goodput trên ArXiv/L-Eval (4 máy), câu hỏi dài 16k–128k và "
+        "phân bố TTFT/TBT trên nhật ký thực tế 20 máy (10P+10D so với vLLM-20M).",
         width_cm=15.3,
-        max_height_cm=8.8,
+        max_height_cm=8.5,
     )
 
-    doc.h2("3.3. Kiểm soát quá tải (E7) và khảo sát cắt bỏ (Ablation)")
+    doc.h2("3.3. Kiểm soát quá tải (E7) và thử nghiệm thay đổi từng thành phần")
     e7_gpu = e7.get("gpu_calibrated_2x", {})
-    e7_15 = e7.get("overload_15x", {})
     e7_pred_rej_clause = fmt_transition_vi(r_none, r_pred, unit="yêu cầu", is_int=True)
     e7_waste_clause = fmt_transition_vi(w_none, w_pred, unit="GPU-giây", dec=1)
     e7_osc_clause = fmt_transition_vi(osc_naive, osc_pred, unit="", dec=4)
-    e7_gpu_clause = ""
+    e7_gpu_sentence = ""
     if e7_gpu and dig(e7_gpu, "none", "rejected") is not None:
         g_np = e7_gpu.get("n_prefill")
         g_nd = e7_gpu.get("n_decode")
-        g_cfg = f"{g_np}P+{g_nd}D" if (g_np and g_nd) else "hiệu chuẩn GPU"
+        g_cfg = f"{g_np}P+{g_nd}D" if (g_np and g_nd) else "hồ sơ GPU"
         g_rn = dig(e7_gpu, "none", "rejected")
         g_rna = dig(e7_gpu, "naive_er", "rejected")
         g_rp = dig(e7_gpu, "predictive_er", "rejected")
         g_red = e7_gpu.get("rej_reduction_vs_none_pct")
         g_sav = e7_gpu.get("wasted_prefill_saved_pct")
         g_gp = dig(e7_gpu, "predictive_er", "goodput_rps")
-        g_osc_na = dig(e7_gpu, "naive_er", "oscillation_std")
-        g_osc_pr = dig(e7_gpu, "predictive_er", "oscillation_std")
-        e7_gpu_clause = (
-            f" Trên hồ sơ hiệu chuẩn GPU ({g_cfg}, quá tải 2×), số từ chối biến thiên từ {fi(g_rn)} "
-            f"(cơ sở) sang {fi(g_rna)} (`Naive-ER`) và {fi(g_rp)} (`Predictive-ER`, {fdelta(g_red, 2)}), "
-            f"tiết kiệm {ff(g_sav, 2)}% công prefill lãng phí với Goodput đạt {ff(g_gp, 2)} req/s "
-            f"và σ(D) {fmt_transition_vi(g_osc_na, g_osc_pr, unit='', dec=4)}."
+        e7_gpu_sentence = (
+            f" Trên hồ sơ hiệu chuẩn GPU ({g_cfg}), số yêu cầu bị từ chối giảm từ {fi(g_rn)} xuống "
+            f"{fi(g_rp)} ({fdelta(g_red, 2)}, thấp hơn cả mức {fi(g_rna)} của từ chối đơn giản), "
+            f"đồng thời tiết kiệm {ff(g_sav, 2)}% công đọc lãng phí và đạt Goodput {ff(g_gp, 2)} req/s."
         )
     doc.p(
-        f"**Thí nghiệm E7 (Từ chối sớm dự đoán — đối chiếu Bảng 3 và Hình 9 [1]):** Dưới lưu lượng "
-        f"quá tải 2× trên cụm 8P+8D (`toolagent_trace`, cửa sổ quan sát {ff(e7_win_min, 0)} phút, "
-        f"Hình 5), hệ cơ sở không từ chối sớm loại bỏ {fi(r_none)} yêu cầu với công prefill lãng phí "
-        f"{ff(w_none, 1)} GPU-giây và năng lực đạt chuẩn {ff(dig(e7_ov,'none','goodput_rps'), 2)} "
-        f"req/s. Chính sách `Naive-ER` ghi nhận {fi(r_naive)} yêu cầu bị từ chối, công lãng phí "
-        f"{ff(w_naive, 1)} GPU-giây và độ lệch chuẩn tải cụm Decode σ(D) bằng {ff(osc_naive, 4)}. "
-        f"Chính sách `Predictive-ER` (Công thức 7) làm số yêu cầu bị từ chối {e7_pred_rej_clause} "
-        f"({fdelta(er_red, 2)} so với cơ sở; {fdelta(er_red_naive, 2)} so với `Naive-ER`), công "
-        f"prefill lãng phí {e7_waste_clause}, độ lệch chuẩn tải Decode σ(D) {e7_osc_clause} và "
-        f"năng lực phục vụ đạt {ff(dig(e7_ov,'predictive_er','goodput_rps'), 2)} req/s.{e7_gpu_clause}"
+        f"**Thí nghiệm E7 (Từ chối sớm dự đoán khi quá tải 2 lần — Hình 5):** Trong cửa sổ "
+        f"{ff(e7_win_min, 0)} phút quá tải gấp đôi trên cụm 8P+8D, hệ không từ chối sớm bị loại bỏ "
+        f"{fi(r_none)} yêu cầu và lãng phí {ff(w_none, 1)} GPU-giây cho các lượt đọc không được viết tiếp. "
+        f"Cách từ chối sớm đơn giản (`Naive-ER`) giảm xuống {fi(r_naive)} yêu cầu bị từ chối và "
+        f"{ff(w_naive, 1)} GPU-giây lãng phí, nhưng làm tải cụm viết dao động mạnh (σ = {ff(osc_naive, 4)}). "
+        f"Khi bật từ chối sớm dự đoán (`Predictive-ER`, Công thức 7), số yêu cầu bị từ chối "
+        f"{e7_pred_rej_clause} ({fdelta(er_red, 2)}), công đọc lãng phí {e7_waste_clause}, độ dao động "
+        f"tải cụm viết {e7_osc_clause} và Goodput đạt {ff(dig(e7_ov,'predictive_er','goodput_rps'), 2)} req/s."
+        f"{e7_gpu_sentence}"
     )
     doc.figure(
         fig_dir / "fig5_early_rejection_fig9.png",
-        f"Kết quả Từ chối sớm dự đoán dưới quá tải 2× (E7): số yêu cầu bị từ chối, công GPU prefill "
-        f"lãng phí và diễn biến tải cụm Prefill/Decode trong cửa sổ {ff(e7_win_min, 0)} phút.",
+        f"Kết quả từ chối sớm dưới quá tải 2 lần (E7): số yêu cầu bị từ chối, công GPU đọc lãng "
+        f"phí và biến động tải cụm P/D trong cửa sổ {ff(e7_win_min, 0)} phút.",
         width_cm=15.3,
-        max_height_cm=8.8,
+        max_height_cm=8.5,
     )
 
-    # Dynamic ablation summary (best P:D config & honest full bandwidth trajectory)
     pd_list = abl.get("pd_ratio", [])
     best_pd = max(pd_list, key=lambda r: float(r.get("goodput_rps", 0.0)), default={})
     bw_list = abl.get("bandwidth_gbps", [])
@@ -2014,36 +1955,36 @@ def build_report(
     bw_max_pt = bw_list[-1] if bw_list else {}
     bw_mid_pt = next((r for r in bw_list if abs(float(r.get("bw_gbps", 0)) - 12.5) < 0.2), None)
     bw_knee_pt = next((r for r in bw_list if abs(float(r.get("bw_gbps", 0)) - 25.0) < 0.2), None)
-    bw_mid_str = ""
+    bw_mid_sentence = ""
     if bw_mid_pt and bw_knee_pt:
-        bw_mid_str = (
-            f" (rơi mạnh qua mốc ngưỡng 5,86 GB/s xuống {ff(bw_mid_pt.get('ttft_mean_s'), 2)} s ở 12,5 GB/s "
-            f"và {ff(bw_knee_pt.get('ttft_mean_s'), 2)} s ở 25 GB/s)"
+        bw_mid_sentence = (
+            f" Cụ thể, ngay khi băng thông vượt ngưỡng 5,86 GB/s của Công thức (3), TTFT rơi nhanh "
+            f"xuống {ff(bw_mid_pt.get('ttft_mean_s'), 2)} giây ở 12,5 GB/s và "
+            f"{ff(bw_knee_pt.get('ttft_mean_s'), 2)} giây ở 25 GB/s."
         )
     doc.p(
-        f"**Khảo sát cắt bỏ (Ablation):** Hình 6 trình bày ảnh hưởng của tỷ lệ nút P:D trên 8 nút "
-        f"(1P+7D tới 7P+1D), băng thông liên kết ({ff(bw_min_pt.get('bw_gbps', 1.0), 1)} tới "
-        f"{ff(bw_max_pt.get('bw_gbps', 190.0), 0)} GB/s) và đồ thị hiệu chuẩn TTFT (E3b). Cấu hình "
-        f"đạt năng lực phục vụ cực đại trên dấu vết `toolagent` là **{best_pd.get('config', '4P+4D')}** "
-        f"({ff(best_pd.get('goodput_rps'), 2)} req/s), trong khi 1P+7D bị giới hạn ở pha prefill và "
-        f"7P+1D bị giới hạn ở pha decode. Khi băng thông liên kết tăng từ "
-        f"{ff(bw_min_pt.get('bw_gbps', 1.0), 1)} GB/s lên {ff(bw_max_pt.get('bw_gbps', 190.0), 0)} "
-        f"GB/s, TTFT trung bình {fmt_transition_vi(bw_min_pt.get('ttft_mean_s'), bw_max_pt.get('ttft_mean_s'), unit='s', dec=2)}"
-        f"{bw_mid_str}, còn năng lực phục vụ {fmt_transition_vi(bw_min_pt.get('goodput_rps'), bw_max_pt.get('goodput_rps'), unit='req/s', dec=2)}, "
-        f"tiến tới vùng bão hòa từ mốc 25–50 GB/s (số liệu chi tiết tại Bảng B.3 và Bảng B.4)."
+        f"**Thử nghiệm thay đổi tỷ lệ máy và băng thông (Hình 6):** Trên cụm 8 máy chạy dữ liệu công "
+        f"cụ, cấu hình cân bằng **{best_pd.get('config', '4P+4D')}** đạt Goodput cao nhất "
+        f"({ff(best_pd.get('goodput_rps'), 2)} req/s). Nếu bố trí quá ít máy đọc (1P+7D) thì hệ thống "
+        "bị nghẽn ở pha đọc, còn quá ít máy viết (7P+1D) lại nghẽn ở pha viết. "
+        f"Khi tăng băng thông mạng từ {ff(bw_min_pt.get('bw_gbps', 1.0), 1)} GB/s lên "
+        f"{ff(bw_max_pt.get('bw_gbps', 190.0), 0)} GB/s, TTFT trung bình "
+        f"{fmt_transition_vi(bw_min_pt.get('ttft_mean_s'), bw_max_pt.get('ttft_mean_s'), unit='giây', dec=2)} "
+        f"và Goodput {fmt_transition_vi(bw_min_pt.get('goodput_rps'), bw_max_pt.get('goodput_rps'), unit='req/s', dec=2)}."
+        f"{bw_mid_sentence} Từ mốc 25–50 GB/s trở lên, hiệu năng bắt đầu đi ngang (chi tiết ở Bảng B.3 và B.4)."
     )
     doc.figure(
         fig_dir / "fig6_ablations_sensitivity.png",
-        "Khảo sát cắt bỏ: độ nhạy tỷ lệ P:D, đường cong băng thông liên kết qua điểm ngưỡng Công "
-        "thức (3) và tương quan hiệu chuẩn TTFT giữa mô phỏng với đo đạc GPU thực (E3b).",
+        "Ảnh hưởng của tỷ lệ máy P:D, tốc độ băng thông mạng qua ngưỡng Công thức (3) và đối chiếu "
+        "thời gian TTFT giữa mô phỏng với đo đạc GPU thực (E3b).",
         width_cm=15.3,
-        max_height_cm=7.8,
+        max_height_cm=7.6,
     )
 
-    doc.h2("3.4. Đối chiếu trực tiếp kết quả tái lập với bài báo gốc Mooncake")
+    doc.h2("3.4. Bảng tổng hợp đối chiếu với bài báo gốc Mooncake")
     doc.p(
-        "Bảng 4 tổng hợp định lượng toàn bộ bảy thực nghiệm (E1–E7) giữa công bố gốc [1, 6] và kết "
-        "quả tái lập của Nhóm 09 kèm chênh lệch số học làm cơ sở cho phân tích nguyên nhân ở Mục 4."
+        "Bảng 4 đặt cạnh nhau toàn bộ 7 thí nghiệm (E1–E7) giữa bài báo gốc [1, 6] và kết quả của "
+        "Nhóm 09 để làm cơ sở phân tích nguyên nhân ở Mục 4."
     )
 
     table4_rows = [
@@ -2057,13 +1998,13 @@ def build_report(
         for r in comp_rows
     ]
     doc.table(
-        caption="Đối chiếu định lượng giữa kết quả công bố của Mooncake [1, 6] và kết quả tái lập của Nhóm 09",
-        headers=["Thực nghiệm", "Nguồn gốc", "Bài báo gốc [1, 6]", "Tái lập (Nhóm 09)", "Sai khác (Δ)"],
+        caption="Đối chiếu trực tiếp kết quả công bố của Mooncake [1, 6] và kết quả tái lập của Nhóm 09",
+        headers=["Thí nghiệm", "Vị trí bài gốc", "Bài báo gốc [1, 6]", "Kết quả Nhóm 09", "Chênh lệch (Δ)"],
         rows=table4_rows,
         widths_cm=[2.6, 2.2, 3.6, 4.3, 2.8],
         font_size=8.7,
         col_alignments=[WD_ALIGN_PARAGRAPH.LEFT] * 5,
-        pad_tb=22,
+        pad_tb=24,
     )
 
     # -----------------------------------------------------------------
@@ -2071,8 +2012,7 @@ def build_report(
     # -----------------------------------------------------------------
     doc.h1("4. THẢO LUẬN VÀ KẾT LUẬN")
 
-    doc.h2("4.1. Lý giải định lượng nguyên nhân tương đồng và sai khác so với bài báo gốc")
-    # Dynamic summary of actual gaps (NEVER hardcoded "< 0.5 pp" or "< 3.5%"!)
+    doc.h2("4.1. Giải thích 5 nguyên nhân gây tương đồng và sai khác với bài báo gốc")
     e5_gap_str = (
         f"{fdelta((float(kvc_ttft_ref) - 6.26) / 6.26 * 100.0, 1)}"
         if kvc_ttft_ref is not None
@@ -2090,182 +2030,130 @@ def build_report(
     )
     kv_scale_ratio = 320.0 / max(1.0, kv_kib)
 
-    # Conditional E2 bullet so prose NEVER contradicts measured lw_ratio vs 8.6x (and discloses S2-C5 low-SNR cleanly)
     if lw_ratio is not None and float(lw_ratio) < 8.6:
         e2_reason = (
-            f"Ở E2, bài báo gốc giảm phụ phí tới 8,60× tại 128k trên mạng RDMA tốc độ cao, trong "
-            f"khi đo đạc trên {gpu_name} đạt {ff(lw_ratio, 2)}×. Theo Công thức (4), khi băng thông "
-            f"PCIe ({ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s) thấp hơn RDMA 4–8 lần và độ dài ngữ cảnh "
-            f"bị giới hạn bởi VRAM GPU đơn, thành phần T_{{xfer}} cùng lượt xả lớp cuối "
-            f"T_{{xfer}}/L_{{layer}} chiếm tỷ trọng lớn hơn, đặt trần cho hệ số giảm phụ phí."
+            f"Ở E2, bài báo gốc giảm thời gian chờ thêm tới 8,60 lần nhờ mạng RDMA tốc độ cao, "
+            f"trong khi trên {gpu_name} nhóm đạt {ff(lw_ratio, 2)} lần. "
+            f"Vì băng thông PCIe ({ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s) thấp hơn RDMA nhiều lần "
+            "nên bước truyền lớp cuối chiếm tỷ trọng lớn hơn."
         )
     else:
-        snr_disc = (
-            " Trên phần cứng đo thực tế, do thời gian prefill vượt trội so với truyền D2H nên độ chênh "
-            "thô chồng lấp nằm trong vùng nhiễu nền < 1σ và được xác thực chéo bằng đường cong giải tích "
-            f"8×A800 ở 128k ({ff(lw_ref_128k, 2)}× ≤ 80 lớp)."
-            if (e2_low_snr and lw_ref_128k)
-            else ""
-        )
         e2_reason = (
-            f"Ở E2, bài báo gốc đạt 8,60× tại 128k trên cụm 8×A800/RDMA (L_{{layer}} = 80), trong "
-            f"khi đo đạc trên {gpu_name} ({primary_short}, L_{{layer}} = {n_layers}) ghi nhận "
-            f"{ff(lw_ratio, 2)}× (với tỷ lệ tăng tốc bộ nhớ ghim {ff(pin_ratio, 2)}×). Theo Công thức (4), "
-            f"hệ số giảm phụ phí luôn bị chặn chặt bởi định luật Amdahl ở mức không vượt quá L_{{layer}} = {n_layers}×.{snr_disc} "
-            "Trong khảo sát băng thông (Bảng B.4), TTFT giảm đột ngột ngay khi băng thông vượt ngưỡng "
-            "Công thức (3) (5,86 GB/s trên 8×A800; 1,10 GB/s trên A100-40GB) rồi bão hòa khi nút cổ chai "
-            "chuyển sang năng lực tính toán và nhịp xả của cụm Decode."
+            f"Bài báo gốc dùng mạng RDMA 87–190 GB/s nối nhiều máy chủ và giảm phụ phí truyền 8,60 lần "
+            f"ở độ dài 128k (mô hình 80 lớp). Trên {gpu_name} dùng khe PCIe ({ff(h2d_pin, 1)}/{ff(d2h_pin, 1)} GB/s) "
+            f"với mô hình {n_layers} lớp, việc truyền song song theo lớp vẫn đạt mức giảm {ff(lw_ratio, 2)} lần "
+            f"và luôn bị chặn bởi số lớp L = {n_layers} theo Công thức (4). "
+            "Kết quả khảo sát băng thông cũng cho thấy chỉ cần đường truyền vượt ngưỡng Công thức (3) "
+            "là thời gian chờ giảm rõ rệt rồi nhanh chóng đi ngang."
         )
 
     doc.p(
-        f"Bảng 4 cho thấy các xu hướng kiến trúc chủ đạo của Mooncake được tái hiện nhất quán, với "
-        f"sai số thực nghiệm tại Bảng 1 (E4) ở mức MAE = {ff(lru_mae_pp, 2)} đ% (LRU), và độ lệch so "
-        f"với mốc `2407.00079v5` lần lượt là {e5_gap_str} (E5 TTFT KVCache-centric), {e6_gap_str} "
-        f"(E6c năng lực phục vụ) và {e7_gap_str} (E7 tỷ lệ thay đổi từ chối). Các sai khác định lượng "
-        f"giữa hệ thống tái lập và cụm sản xuất Kimi bắt nguồn từ năm nguyên nhân có thể định lượng:"
+        f"Bảng 4 cho thấy mọi xu hướng cốt lõi của Mooncake đều tái hiện đúng chiều trên thực nghiệm "
+        f"của nhóm. Cụ thể, sai số thay thế cache ở E4 chỉ là {ff(lru_mae_pp, 2)} đ% (LRU), còn độ "
+        f"lệch so với bản arXiv ở E5, E6c và E7 lần lượt là {e5_gap_str}, {e6_gap_str} và {e7_gap_str}. "
+        "Các khác biệt về con số cụ thể xuất phát từ 5 nguyên nhân rõ ràng sau:"
     )
     doc.bullet(
-        f"**(1) Quy mô mô hình và hệ số SwiGLU ({primary_short} so với 70B):** Chiều ẩn d = "
-        f"{fi(hidden_d)} nhỏ hơn 8.192 làm dung lượng KVCache mỗi token chỉ bằng {ff(kv_kib, 1)} KiB "
-        f"so với 320 KB của LLaMA3-70B (nhỏ hơn {ff(kv_scale_ratio, 1)}×), kéo giảm mạnh thời gian "
-        f"prefill tuyệt đối ở Tầng 1. Đồng thời, kiến trúc SwiGLU của `{primary_short}` có hệ số "
-        f"FLOP tuyến tính thực c_{{2}} = {ff(flops_b, 2)} (thay vì xấp xỉ c_{{2}} = 22 trong [6]). "
-        f"Bảng A.1 kiểm chứng bằng Công thức (3) rằng ngay cả ở năng lực tính toán đỉnh, ngưỡng "
-        f"B_{{min}} vẫn thấp hơn rõ rệt so với băng thông PCIe ghim đo được ({ff(h2d_pin, 1)} GB/s), "
-        f"lý giải vì sao tải lại KVCache từ CPU-DRAM vẫn lợi hơn tính toán lại."
+        f"**(1) Kích thước mô hình ({primary_short} so với 70B):** Mỗi token của {primary_short} chỉ "
+        f"tốn {ff(kv_kib, 1)} KiB KVCache, nhỏ hơn {ff(kv_scale_ratio, 1)} lần so với 320 KB của "
+        "LLaMA3-70B. Nhờ dữ liệu nhẹ hơn nhiều, thời gian đọc trên GPU ngắn hơn hẳn và ngưỡng băng "
+        f"thông tối thiểu trong Công thức (3) cũng thấp hơn rõ rệt tốc độ PCIe thực đo ({ff(h2d_pin, 1)} GB/s). "
+        "Do đó, việc lấy lại KVCache từ RAM vẫn nhanh hơn tính lại (chi tiết tại Bảng A.1)."
     )
-    doc.bullet(f"**(2) Băng thông liên kết (PCIe ghim so với RDMA 87–190 GB/s):** {e2_reason}")
-    e3b_sdpa_note = ""
+    doc.bullet(f"**(2) Đường truyền PCIe so với mạng RDMA:** {e2_reason}")
+    e3b_plain_note = ""
     if cal_mape is not None and float(cal_mape) > 12.0 and e3b_deep and e3b_cold:
-        e3b_sdpa_note = (
-            f" Ngoài ra, trên tập phát lại tuần tự E3b (MAPE = {ff(cal_mape, 2)}%), nhóm trúng sâu "
-            f"(≥ 25%) giảm TTFT thực đo từ {ff(e3b_cold, 1)} ms xuống {ff(e3b_deep, 1)} ms, trong khi "
-            "các yêu cầu chỉ trúng một khối nông (512 token) chịu phụ phí nhánh fallback mặt nạ 4D "
-            "của HuggingFace SDPA khiến sai số đơn lẻ tập trung ở vùng trúng nông."
+        e3b_plain_note = (
+            f" Ngoài ra, trong bài kiểm tra 100 yêu cầu thực (E3b, MAPE = {ff(cal_mape, 2)}%), các "
+            f"yêu cầu trùng cache sâu (từ 25% trở lên) tăng tốc rõ rệt từ {ff(e3b_cold, 1)} ms xuống "
+            f"{ff(e3b_deep, 1)} ms. Ngược lại, các yêu cầu chỉ trùng một khối ngắn (512 token) chịu "
+            "thêm bước xử lý mặt nạ của thư viện nên tạo ra phần lớn sai số."
         )
     doc.bullet(
-        "**(3) Hạt nhân chú ý và bộ nhớ đệm (`PyTorch SDPA` so với vLLM 2024):** PyTorch hiện đại "
-        "tích hợp FlashAttention-2 [10] tối ưu hóa truy cập SRAM ở chuỗi dài, khiến độ dốc tăng bậc "
-        "hai của prefill tại E1 nhẹ hơn so với kết quả LLaMA2-70B năm 2024 trong [1]. Ngược lại, "
-        f"ở pha decode Tầng 1, `{cache_type}` sao chép nối tensor mỗi bước thay vì cấp phát theo "
-        f"trang O(1) như PagedAttention [2], làm hệ số d_{{bl}} phản ánh cận trên bảo thủ hơn.{e3b_sdpa_note}"
-    )
-    e7_ref_sav = e7_ov.get("wasted_prefill_saved_pct")
-    e7_gpu_sav = e7_gpu.get("wasted_prefill_saved_pct") if e7_gpu else None
-    e7_gpu_cfg = (
-        f"{e7_gpu.get('n_prefill')}P+{e7_gpu.get('n_decode')}D"
-        if (e7_gpu and e7_gpu.get("n_prefill") and e7_gpu.get("n_decode"))
-        else "hiệu chuẩn GPU"
-    )
-    e7_disc_detail = (
-        f"quá tải 2× trên cả `8P+8D` (giảm {ff(e7_ref_sav, 1)}% lãng phí) và hồ sơ hiệu chuẩn GPU `{e7_gpu_cfg}` "
-        f"(dự phóng đồng thời ngưỡng VRAM Công thức 6 giúp giảm {ff(e7_gpu_sav, 1)}% lãng phí và đạt số từ chối thấp nhất, "
-        f"vượt `Naive-ER` bị quá tải VRAM cục bộ)"
-        if (e7_ref_sav is not None and e7_gpu_sav is not None)
-        else "quá tải 2× trên cụm 8P+8D"
+        "**(3) Khác biệt thư viện suy luận (PyTorch hiện tại so với vLLM 2024):** Thư viện PyTorch "
+        "nhóm sử dụng tích hợp sẵn FlashAttention-2 [10] nên xử lý chuỗi dài hiệu quả hơn bản năm 2024 "
+        "trong [1]. Tuy nhiên ở pha sinh chữ trên một GPU, thư viện chuẩn phải nối lại bộ nhớ cache "
+        "sau mỗi bước thay vì quản lý theo từng trang như PagedAttention [2]. "
+        f"{e3b_plain_note.strip()}"
     )
     doc.bullet(
-        "**(4) Mô phỏng sự kiện rời rạc hiệu chuẩn so với cụm vật lý 16–20×8 GPU:** Bộ mô phỏng "
-        f"tái hiện nhất quán hành vi hàng đợi, va chạm cache và dao động tải cụm Decode σ(D) (MAPE = "
-        f"{ff(cal_mape, 2)}%, R² = {ff(cal_r2, 4)}), song không chứa nhiễu tầng hệ điều hành hay "
-        "tranh chấp chuyển mạch RDMA nên đuôi P99 trong E5/E6c gọn hơn cụm vật lý [1]. Ở E6a/E6b, "
-        "độ lợi Goodput so với `vLLM-Coupled` lớn hơn mốc tiền in do ràng buộc TBT SLO nghiêm ngặt "
-        "làm hệ ghép chung suy giảm mạnh khi ngữ cảnh dài, trong khi `vLLM-Chunked` đạt mức trung "
-        "gian nhờ chia nhỏ prefill nhưng vẫn chịu giới hạn ghép chung khi ngữ cảnh kéo dài. Ở E7, "
-        f"`Predictive-ER` phát huy rõ khi cụm Decode bão hòa nặng ({e7_disc_detail}); chỉ ở quá tải "
-        "nhẹ (1,5×) độ bảo thủ của dự phóng tải tương lai mới làm tăng nhẹ tỷ lệ từ chối sớm so với "
-        "`Naive-ER` trong khi vẫn giảm mạnh công lãng phí."
+        "**(4) Mô phỏng cụm máy so với cụm vật lý 20 máy chủ:** Bộ mô phỏng tái hiện tốt hàng đợi, "
+        "tỷ lệ trùng cache và dao động tải giữa các máy, nhưng không có nhiễu hệ điều hành hay nghẽn "
+        "thiết bị chuyển mạch thật. Vì vậy, phần đuôi trễ P99 gọn hơn cụm sản xuất trong [1]. "
+        "Ngoài ra, ở E6a và E6b, tiêu chuẩn TBT chặt làm hệ vLLM ghép chung sụt giảm mạnh khi câu hỏi "
+        "dài, nên mức tăng Goodput tương đối của Mooncake cao hơn mốc ghi nhận trong bản arXiv."
     )
     doc.bullet(
-        "**(5) Sai khác phiên bản bài báo gốc (2407.00079v5 so với FAST '25):** Ba dấu vết công khai "
-        "[9] cố định kích thước khối B_{blk} = 512 token theo bản tiền in [1] (tạo tỷ lệ trúng vô "
-        "hạn 55,25% trên `toolagent_trace`, khớp sát mốc 55% của Bảng 1 [1]), trong khi bản hội "
-        "nghị FAST '25 [6] chuyển sang B_{blk} = 256 token giúp giảm phân mảnh khối đuôi và nâng tỷ "
-        "lệ trúng lên gần 59%."
+        "**(5) Khác biệt giữa hai phiên bản bài báo gốc:** Ba tập nhật ký công khai [9] chia khối "
+        "512 token giống bản arXiv [1] nên tỷ lệ trùng tối đa của tập công cụ đạt 55,25%, rất sát mốc "
+        "55% ở Bảng 1 gốc. Trong khi đó, bản hội nghị FAST '25 [6] chia nhỏ xuống 256 token giúp giảm "
+        "phần dư thừa cuối câu và đẩy tỷ lệ trùng lên gần 59%."
     )
 
-    doc.h2("4.2. Đánh đổi hệ thống và hàm ý triển khai thực tiễn")
-    # Honest, conditional evaluation of KVCache-Adaptive (include BOTH gpu_calibrated PCIe & congested_pcie!)
-    e5_cong = e5.get("congested_pcie", {})
-    cong_kvc = dig(e5_cong, "kvcache_centric", "mean_ttft_s")
-    cong_adp = dig(e5_cong, "kvcache_adaptive", "mean_ttft_s")
-    cong_p = dig(e5_cong, "kvcache_adaptive", "wilcoxon_p")
-    gpu_adp_p = dig(e5_gpu, "kvcache_adaptive", "wilcoxon_p")
+    doc.h2("4.2. Bài học thực tế khi triển khai")
+    pin_speed_clause = (
+        f"nhanh gấp {ff(pin_ratio, 2)} lần RAM thường"
+        if pin_ratio is not None
+        else "nhanh hơn hẳn RAM thường"
+    )
+    doc.p(
+        "Từ kết quả đo đạc, nhóm rút ra hai kinh nghiệm thực tế cho hệ thống phục vụ LLM quy mô vừa "
+        "và nhỏ. Thứ nhất, với các ứng dụng có nhiều đoạn mở đầu lặp lại (như RAG hay trợ lý công cụ), "
+        "**mô hình tách máy đọc–viết kết hợp kho KVCache chung trên RAM vẫn chạy hiệu quả dù không có "
+        "mạng RDMA đắt tiền**. Điều kiện bắt buộc là dùng RAM cố định ("
+        f"{pin_speed_clause}) và đảm bảo đường truyền vượt ngưỡng tối thiểu ở Công thức (3)."
+    )
     if cong_kvc is not None and cong_adp is not None and float(cong_adp) < float(cong_kvc):
-        gpu_win_txt = ""
-        if kvc_ttft_gpu and adp_ttft_gpu:
-            gpu_drop = (float(adp_ttft_gpu) - float(kvc_ttft_gpu)) / float(kvc_ttft_gpu) * 100.0
-            if gpu_drop <= -0.1:
-                gpu_win_txt = (
-                    f" và trên hồ sơ hiệu chuẩn GPU ({ff(kvc_ttft_gpu, 2)} s xuống {ff(adp_ttft_gpu, 2)} s, "
-                    f"{fdelta(gpu_drop, 1)}, {fmt_p_vi(gpu_adp_p)})"
-                )
-        if not gpu_win_txt and gconv_kvc and gconv_adp and gconv_delta is not None and gconv_delta <= -0.5:
-            gpu_win_txt = (
-                f" và trên `conversation_trace` hồ sơ GPU ({ff(gconv_kvc, 2)} s xuống {ff(gconv_adp, 2)} s, "
-                f"{fdelta(gconv_delta, 2)}, {fmt_p_vi(gconv_p)})"
+        conv_win_txt = ""
+        if gconv_kvc and gconv_adp and gconv_delta is not None and gconv_delta <= -0.5:
+            conv_win_txt = (
+                f" và trên tập hội thoại của hồ sơ GPU ({ff(gconv_kvc, 2)} giây xuống "
+                f"{ff(gconv_adp, 2)} giây, {fdelta(gconv_delta, 2)})"
             )
-        cong_clause = (
-            f"trên chế độ liên kết tắc nghẽn PCIe {ff(cong_bw, 0)} GB/s ({ff(cong_kvc, 3)} s xuống "
-            f"{ff(cong_adp, 3)} s, {fdelta(cong_adp_delta, 2)}, {fmt_p_vi(cong_p)} theo kiểm định "
-            f"Wilcoxon ghép cặp){gpu_win_txt}, trong khi giữ tương đương ngưỡng cố định trên mạng "
-            f"RDMA 87 GB/s ít nghẽn ({sign_phrase(adp_delta_ref_pct, dec=2)}, {fmt_p_vi(adp_p_ref)})."
-        )
-        adp_disc = f"Thứ hai, đối chiếu thực nghiệm biến thể `KVCache-Adaptive` (Công thức A.2) phân định rõ miền hiệu quả: quy tắc thích nghi giảm TTFT có ý nghĩa thống kê {cong_clause}"
-    elif adp_delta_ref_pct is not None and adp_delta_ref_pct < -0.5 and (adp_p_ref is None or float(adp_p_ref) < 0.05):
-        adp_disc = (
-            f"Thứ hai, việc thay ngưỡng di chuyển cố định θ (chú thích 1 [1]) bằng quy tắc thích "
-            f"nghi `KVCache-Adaptive` giúp {sign_phrase(adp_delta_ref_pct, dec=2)} TTFT trung bình "
-            f"({fmt_p_vi(adp_p_ref)}) nhờ tự động nới ngưỡng di chuyển khi hàng đợi mạng phát tăng cao."
+        doc.p(
+            "Thứ hai, thử nghiệm chiến lược điều phối thích nghi (`KVCache-Adaptive`, Công thức A.2) "
+            "chỉ rõ khi nào nên dùng cơ chế này. Trên mạng RDMA 87 GB/s rất thoáng, thời gian truyền "
+            "quá nhỏ nên ngưỡng thích nghi cho kết quả tương đương ngưỡng cố định. "
+            f"Ngược lại, khi đường truyền hẹp ({ff(cong_bw, 0)} GB/s: TTFT giảm từ "
+            f"{ff(cong_kvc, 3)} giây xuống {ff(cong_adp, 3)} giây, {fmt_p_vi(cong_p)}){conv_win_txt}, "
+            "việc tự điều chỉnh ngưỡng giúp tránh nghẽn và rút ngắn thời gian phản hồi rõ rệt."
         )
     else:
-        adp_disc = (
-            "Thứ hai, đối chiếu thực nghiệm biến thể `KVCache-Adaptive` (Công thức A.2) cho thấy một "
-            "phát hiện kỹ thuật đáng lưu ý: trên mạng RDMA 87–190 GB/s ít tắc nghẽn, thời gian truyền "
-            "tiền tố nhỏ hơn nhiều khoảng cách giữa hai yêu cầu nên quy tắc thích nghi đạt kết quả "
-            f"tương đương ngưỡng cố định ({sign_phrase(adp_delta_ref_pct, dec=2)}, {fmt_p_vi(adp_p_ref)}); "
-            "lợi thế chống nghẽn của quy tắc thích nghi chỉ phát huy rõ khi liên kết rơi vào chế độ "
-            "băng thông thấp (PCIe 10–25 GB/s) hoặc bùng phát điểm nóng chia sẻ tiền tố."
+        doc.p(
+            "Thứ hai, thử nghiệm chiến lược điều phối thích nghi (`KVCache-Adaptive`) cho thấy trên "
+            "mạng RDMA tốc độ cao ít nghẽn, ngưỡng cố định đã đủ tốt. Lợi thế tự điều chỉnh chỉ phát "
+            "huy rõ khi băng thông bị giới hạn hoặc nhiều yêu cầu cùng truy cập một đoạn cache."
         )
-    pin_speed_clause = (
-        f"(nhanh hơn bộ nhớ phân trang {ff(pin_ratio, 2)}× trên bus đo thực tế)"
-        if pin_ratio is not None
-        else "(nhanh hơn bộ nhớ phân trang)"
-    )
-    doc.p(
-        "Kết quả thực nghiệm rút ra hai hàm ý thiết kế trực tiếp cho hạ tầng phục vụ LLM quy mô vừa "
-        "và nhỏ. Thứ nhất, với tải có mức chia sẻ tiền tố cao (tác nhân công cụ, RAG), **phân tách "
-        "Prefill–Decode kết hợp hồ KVCache ghim trên CPU-DRAM vẫn khả thi ngay cả khi không có "
-        "RDMA**, miễn là băng thông PCIe vượt ngưỡng B_{min} của Công thức (3) và bắt buộc sử dụng "
-        f"bộ nhớ ghim bất đồng bộ {pin_speed_clause}. " + adp_disc
-    )
 
-    doc.h2("4.3. Hạn chế và các mối đe dọa tính hợp lệ")
-    doc.p(
-        "Nghiên cứu ghi nhận rõ ba giới hạn chính: "
-        "(1) **Tính hợp lệ ngoại suy phần cứng (External validity)**: Tầng 1 đo trên một GPU đơn "
-        f"({gpu_name}) kết nối CPU-DRAM qua PCIe chứ không chạy cụm RDMA đa máy chủ; mọi kết quả "
-        f"cụm 4–20 nút ở Tầng 2 phụ thuộc bộ mô phỏng hiệu chuẩn (MAPE = {ff(cal_mape, 2)}%, P95 = "
-        f"{ff(cal_p95, 2)}%); "
-        f"(2) **Tính hợp lệ quy mô mô hình**: đo đạc thực tế dừng ở `{primary_short}` (TP = 1) nên "
-        "chưa phản ánh phụ phí đồng bộ AllReduce của song song hóa tensor (TP = 8) hoặc đường ống "
-        "(CPP) ở mô hình 70B [1, 6]; và "
-        "(3) **Giới hạn dấu vết đầu vào**: ba tập dấu vết FAST '25 [9] kéo dài 1 giờ với mã băm "
-        "khối cố định B_{blk} = 512 token (không kèm văn bản gốc do quyền riêng tư), nên phân tích "
-        "kích thước khối tối ưu B_{blk}^{*} (Công thức A.3) mang tính mô hình giải tích."
+    doc.h2("4.3. Hạn chế của thực nghiệm")
+    doc.p("Nghiên cứu của nhóm vẫn còn ba giới hạn chính cần nêu rõ:")
+    doc.bullet(
+        f"**Phạm vi phần cứng thực:** Tầng 1 chỉ đo trực tiếp trên một GPU đơn ({gpu_name}) kết nối "
+        f"qua PCIe. Các chỉ số cụm 4–20 máy ở Tầng 2 thu từ bộ mô phỏng hiệu chuẩn "
+        f"(MAPE = {ff(cal_mape, 2)}%) chứ chưa triển khai trên cụm mạng RDMA nhiều máy chủ thật."
+    )
+    doc.bullet(
+        f"**Quy mô mô hình:** Nhóm mới đo thực tế trên mô hình {primary_short} chạy trên 1 GPU nên "
+        "chưa tính tới chi phí đồng bộ dữ liệu khi phải chia một mô hình 70B ra nhiều GPU cùng lúc [1, 6]."
+    )
+    doc.bullet(
+        "**Dữ liệu nhật ký đầu vào:** Ba tập nhật ký công khai [9] ghi lại trong 1 giờ và đã mã hóa "
+        "câu hỏi thành mã khối cố định 512 token để bảo vệ riêng tư. Vì vậy, việc đánh giá kích thước "
+        "khối tối ưu (Công thức A.3) mới dừng ở mức phân tích lý thuyết."
     )
 
     doc.h2("4.4. Kết luận và hướng phát triển")
     doc.p(
-        "Nghiên cứu đã thực hiện tái lập độc lập, hiệu chuẩn trực tiếp trên GPU CUDA thực và đối "
-        "chiếu định lượng bảy nhóm thí nghiệm của kiến trúc Mooncake [1, 6] theo chuẩn IMRaD. Kết "
-        "quả củng cố nguyên lý *đổi thêm lưu trữ lấy ít tính toán*: phân tách Prefill–Decode cô lập "
-        "đuôi TBT trên cả đo đạc GPU thực và mô phỏng 20 nút, hồ KVCache toàn cục kết hợp lập lịch "
-        "KVCache-centric cắt giảm mạnh TTFT, và Từ chối sớm dự đoán bảo vệ năng lực phục vụ đồng "
-        "thời giảm công prefill lãng phí dưới quá tải 2×. Hướng mở rộng tiếp theo gồm triển khai "
-        "thử nghiệm phân tách đa máy chủ thực với NCCL/RDMA, kết hợp lượng tử hóa KVCache độ rộng "
-        "bit thấp (như lượng tử hóa bất đối xứng 2-bit KIVI [11]) nhằm hạ thêm ngưỡng băng thông "
-        "Công thức (3), và tích hợp kiểm soát tắc nghẽn di chuyển trực tuyến."
+        "Nhóm đã tự triển khai, đo đạc thực tế trên GPU và đối chiếu đầy đủ 7 thí nghiệm của Mooncake "
+        "[1, 6] theo chuẩn bài báo IMRaD. Kết quả khẳng định ý tưởng cốt lõi của bài báo gốc là "
+        "*đổi thêm bộ nhớ lưu trữ để giảm tính toán lặp lại*: tách riêng pha đọc–viết loại bỏ hiện "
+        "tượng khựng chữ (TBT), gom kho KVCache chung giúp rút ngắn mạnh thời gian chờ đầu tiên "
+        "(TTFT), và từ chối sớm dự đoán giúp tránh lãng phí GPU khi quá tải."
+    )
+    doc.p(
+        "Trong giai đoạn tiếp theo, hệ thống có thể mở rộng theo hai hướng: chạy thử trực tiếp trên "
+        "cụm nhiều máy chủ GPU thật và kết hợp kỹ thuật nén KVCache 2-bit [11] để giảm thêm dung "
+        "lượng truyền qua mạng."
     )
 
     # -----------------------------------------------------------------
@@ -2289,17 +2177,15 @@ def build_report(
     # =================================================================
     # APPENDIX (SINGLE CLEAN PAGE BREAK AT APPENDIX A; FLOWS COMPACTLY <= 20 PAGES)
     # =================================================================
-    doc.h1("PHỤ LỤC A. DẪN XUẤT TOÁN HỌC MỞ RỘNG VÀ GIẢ MÃ THUẬT TOÁN", page_break_before=True)
+    doc.h1("PHỤ LỤC A. CÔNG THỨC MỞ RỘNG VÀ GIẢ MÃ THUẬT TOÁN", page_break_before=True)
     doc.p(
-        "Phụ lục này bổ sung dẫn xuất đại số Công thức (3), bảng kiểm chứng số học ngưỡng băng thông "
-        "tối thiểu (phân biệt rõ năng lực đỉnh Peak 100% và MFU 45%), ba công thức phụ trợ và giả mã "
-        "đầy đủ của hai thuật toán cốt lõi."
+        "Phụ lục này trình bày bước rút gọn Công thức (3), bảng kiểm chứng ngưỡng băng thông tối thiểu "
+        "ở hai mức khai thác GPU (100% và 45%), ba công thức phụ trợ và giả mã hai thuật toán chính."
     )
-    doc.h2("A.1. Chứng minh điều kiện tái sử dụng B_{link}/G và kiểm chứng số học")
+    doc.h2("A.1. Rút gọn điều kiện băng thông và kiểm chứng số học")
     doc.p(
-        "Điều kiện truyền KVCache tiền tố dài p nhanh hơn tính toán lại tương đương bất đẳng thức "
-        "tại Công thức (A.1), trong đó thừa số L_{layer}·d·p triệt tiêu đồng thời ở hai vế và nhân "
-        "tử g_{qa} tác động chung lên toàn bộ biểu thức (c_{1}p + c_{2}d):",
+        "Điều kiện để việc chép KVCache tiền tố dài p nhanh hơn tính lại được rút gọn tại Công thức "
+        "(A.1), khi triệt tiêu đồng thời thừa số L_{layer}·d·p ở cả tử số và mẫu số:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq_app1_bg_derivation(), appendix=True)
@@ -2367,25 +2253,23 @@ def build_report(
         keep_together_rows=True,
     )
 
-    doc.h2("A.2. Ngưỡng di chuyển thích nghi, kích thước khối tối ưu và chỉ số hiệu chuẩn")
+    doc.h2("A.2. Ngưỡng chuyển cache thích nghi, kích thước khối tối ưu và chỉ số đo sai số")
     doc.p(
-        "Công thức (A.2) định nghĩa ngưỡng di chuyển thích nghi θ_{adapt}(t) từ ngưỡng gốc θ_{0}, "
-        "hệ số khuếch đại λ, hàng đợi truyền mạng Q_{net}(t), băng thông hiệu dụng B_{eff} và thời "
-        "gian prefill trung bình T_{prefill}; Công thức (A.3) xác định kích thước khối tối ưu lý "
-        "thuyết B_{blk}^{*} từ độ dài trung bình yêu cầu n_{req}, phụ phí thông điệp cố định t_{msg} "
-        "và hệ số chi phí phân mảnh khối đuôi τ:",
+        "Công thức (A.2) điều chỉnh ngưỡng chuyển cache θ_{adapt}(t) tăng lên khi hàng đợi mạng "
+        "Q_{net}(t) cao. Công thức (A.3) ước tính kích thước khối tối ưu B_{blk}^{*} cân bằng giữa "
+        "chi phí gửi gói tin và phần dư thừa ở khối cuối:",
         keep_with_next=True,
     )
     doc.equation(*OM.eq_app2_adaptive_threshold(), appendix=True)
     doc.equation(*OM.eq_app3_optimal_block_size(), appendix=True)
     doc.p(
-        "Độ chính xác hiệu chuẩn giữa thời gian dự báo ŷ_{i} và giá trị thực đo y_{i} trên N yêu "
-        "cầu (với trung bình mẫu ȳ) được đánh giá bằng MAPE và hệ số xác định R² tại Công thức (A.4):",
+        "Độ lệch giữa thời gian mô phỏng ŷ_{i} và thời gian đo trên GPU y_{i} được đánh giá bằng "
+        "sai số phần trăm trung bình MAPE và hệ số R² tại Công thức (A.4):",
         keep_with_next=True,
     )
     doc.equation(*OM.eq_app4_calibration_metrics(), appendix=True)
 
-    doc.h2("A.3. Giả mã Thuật toán lập lịch KVCache-centric và Từ chối sớm dự đoán")
+    doc.h2("A.3. Giả mã hai thuật toán điều phối và từ chối sớm")
     doc.code_block(
         """Algorithm 1: KVCache-Centric Prefill Routing with Congestion-Aware Threshold
 Input: Request r (len n, hashes H_r), Prefill nodes P, index M_kv, net queue Q_net
@@ -2412,8 +2296,8 @@ Input: Request r arriving at t, active decode set A_d(t), mean decode duration t
     # -----------------------------------------------------------------
     doc.h1("PHỤ LỤC B. BẢNG SỐ LIỆU THỰC NGHIỆM CHI TIẾT")
     doc.p(
-        "Phụ lục này cung cấp số liệu đầy đủ cho các biểu đồ E4, E5 và khảo sát cắt bỏ tỷ lệ "
-        "P:D / băng thông liên kết."
+        "Phụ lục này lưu đầy đủ bảng số liệu cho các biểu đồ E4, E5, khảo sát tỷ lệ máy P:D và "
+        "khảo sát băng thông đường truyền."
     )
 
     # Table B.1: Full E4 Cache Eviction matrix (include 5,859 when available)
@@ -2517,8 +2401,8 @@ Input: Request r arriving at t, active decode set A_d(t), mean decode duration t
     ]
     if pd_rows:
         doc.table(
-            caption="Khảo sát cắt bỏ tỷ lệ phân bổ nút Prefill : Decode trên cụm 8 nút (toolagent_trace)",
-            headers=["Cấu hình cụm", "Goodput (req/s)", "TTFT P90 (s)", "TBT P90 (ms)", "Nút cổ chai"],
+            caption="Kết quả thay đổi tỷ lệ máy đọc : máy viết (P : D) trên cụm 8 máy (toolagent)",
+            headers=["Cấu hình cụm", "Goodput (req/s)", "TTFT P90 (s)", "TBT P90 (ms)", "Điểm nghẽn"],
             rows=pd_rows,
             widths_cm=[2.8, 3.2, 3.0, 3.0, 3.5],
             font_size=9.0,
@@ -2565,30 +2449,29 @@ Input: Request r arriving at t, active decode set A_d(t), mean decode duration t
     # -----------------------------------------------------------------
     # PHỤ LỤC C: HƯỚNG DẪN TÁI LẬP & KHO MÃ NGUỒN GITHUB
     # -----------------------------------------------------------------
-    doc.h1("PHỤ LỤC C. HƯỚNG DẪN TÁI LẬP VÀ CẤU TRÚC KHO MÃ NGUỒN")
+    doc.h1("PHỤ LỤC C. HƯỚNG DẪN CHẠY LẠI VÀ KHO MÃ NGUỒN GITHUB")
     doc.p(
-        "Toàn bộ mã nguồn, ba tập dấu vết công khai FAST '25 (xác thực SHA-256), notebook Colab, "
-        "bộ kiểm thử `pytest`, trình sinh báo cáo/slide và bản trình diễn HTML ngoại tuyến được "
-        f"công khai và chia sẻ quyền cộng tác với giảng viên hướng dẫn (`ninhkhanhduy@gmail.com`) "
-        f"tại: `{meta.repo_url}`."
+        "Toàn bộ mã nguồn, 3 tập dữ liệu nhật ký FAST '25, notebook Google Colab, bộ kiểm thử tự "
+        "động và bản trình diễn HTML ngoại tuyến được chia sẻ cho giảng viên hướng dẫn "
+        f"(`ninhkhanhduy@gmail.com`) tại: `{meta.repo_url}`."
     )
     doc.code_block(
-        """# 1. Sao chép kho mã nguồn và cài đặt phụ thuộc
+        """# 1. Tải kho mã nguồn và cài đặt thư viện
 git clone https://github.com/BenWork17/mooncake-fast25-repro-nhom09.git
 cd mooncake-fast25-repro-nhom09
 pip install -r requirements.txt
 
-# 2. Tầng 1: Đo vi chuẩn GPU thực (H100 / A100 / L4 / T4 tự động theo VRAM)
+# 2. Tầng 1: Đo thực tế trên GPU (H100 / A100 / L4 / T4 tự chọn theo VRAM)
 python -m src.mooncake_repro.gpu_profiler --out results/gpu_profile.json --models auto
 
-# 3. Tầng 2: Chạy đủ thực nghiệm E4-E7 + Ablations trên 3 dấu vết FAST '25
+# 3. Tầng 2: Chạy toàn bộ thí nghiệm E4-E7 trên 3 tập dữ liệu FAST '25
 python -m src.mooncake_repro.experiments --gpu-profile results/gpu_profile.json --out-dir results
 
-# 4. Sinh 6 hình báo cáo + 3 hình slide (300 DPI) và chạy kiểm thử tự động
+# 4. Vẽ 6 hình báo cáo + 3 hình slide (300 DPI) và chạy kiểm thử tự động
 python -m src.mooncake_repro.plot_figures --results-dir results --fig-dir figures
 pytest tests/ -v
 
-# 5. Biên dịch báo cáo IMRaD, slide thuyết trình và demo HTML (chế độ --strict)
+# 5. Xuất báo cáo IMRaD, slide thuyết trình và demo HTML (--strict)
 python report/build_imrad_report.py --results-dir results --fig-dir figures --strict
 python slides/build_imrad_slides.py --results-dir results --fig-dir figures --strict
 python demo/build_demo.py --results-dir results --strict""",

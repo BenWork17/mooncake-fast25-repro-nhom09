@@ -427,11 +427,11 @@ def build_deck(
     if it_logo.exists():
         picture_fit(s, it_logo, Inches(18.28), Inches(1.35), Inches(1.42), Inches(1.42))
 
-    text(s, MARGIN, Inches(1.52), Inches(14.0), Inches(0.46), "Các Hệ Thống Thông Minh (K22) · DUT · 12/2026", 21.5, MUTE, italic=True)
-    text(s, MARGIN, Inches(2.60), Inches(16.8), Inches(2.80), "Tái lập Thực nghiệm & Hiệu chuẩn GPU\nMooncake (USENIX FAST '25)", 52.0, INK, bold=True, leading=1.14)
+    text(s, MARGIN, Inches(1.52), Inches(14.0), Inches(0.46), "Các Hệ Thống Thông Minh · Lớp HP: 22Nh15 · DUT · 12/2026", 21.5, MUTE, italic=True)
+    text(s, MARGIN, Inches(2.60), Inches(16.8), Inches(2.80), "Tái lập Thực nghiệm & Đánh giá\nMooncake (USENIX FAST '25)", 52.0, INK, bold=True, leading=1.14)
     double_rule(s, MARGIN, Inches(5.68), Inches(11.8), INK)
     text(s, MARGIN, Inches(6.02), CW, Inches(0.54), f"IMRaD · {gpu_short} ({primary_short}, {dtype_short}) + 3 Trace FAST '25", 24.5, ACCENT, bold=True)
-    text(s, MARGIN, Inches(7.35), CW, Inches(0.48), "Nhóm 09 (22T_Nhat1): Phan Gia Bảo (102220265) · Đoàn Công Tuấn Vũ (102220304)", 22.5, BODY, bold=True)
+    text(s, MARGIN, Inches(7.35), CW, Inches(0.48), "Nhóm 09 (22Nh15): Phan Gia Bảo (102220265) · Đoàn Công Tuấn Vũ (102220304)", 22.5, BODY, bold=True)
     text(s, MARGIN, Inches(7.98), CW, Inches(0.44), "GVHD: TS. Ninh Khánh Duy · 09:25 Slide + 05:35 Demo & Q&A", 20.5, MUTE)
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 00:00–00:25 | ~25s]",

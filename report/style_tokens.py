@@ -48,7 +48,7 @@ HEADER_DIST_CM = 1.27
 FOOTER_DIST_CM = 1.27
 
 DEFAULT_BODY_PT = 12.0
-DEFAULT_LINE_SPACING = 1.13
+DEFAULT_LINE_SPACING = 1.24
 
 FONT_MAIN = "Times New Roman"
 FONT_CODE = "Courier New"
@@ -58,11 +58,11 @@ W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 @dataclass(frozen=True)
 class PaperMeta:
-    course_title: str = "Học phần: Các Hệ Thống Thông Minh (K22)"
+    course_title: str = "Học phần: Các Hệ Thống Thông Minh"
     report_label: str = "BÁO CÁO KẾT THÚC HỌC PHẦN"
     paper_title_vi: str = (
-        "Tái lập thực nghiệm và đánh giá hiệu chuẩn GPU kiến trúc phân tán "
-        "lấy KVCache làm trung tâm (Mooncake) cho phục vụ mô hình ngôn ngữ lớn"
+        "Tái lập thực nghiệm và đánh giá kiến trúc phân tách "
+        "lấy KVCache làm trung tâm (Mooncake) trong phục vụ mô hình ngôn ngữ lớn"
     )
     paper_title_en: str = (
         "GPU-Calibrated Experimental Reproduction and Comparative Evaluation of "
@@ -70,10 +70,10 @@ class PaperMeta:
     )
     advisor: str = "TS. Ninh Khánh Duy"
     group_label: str = "Nhóm 09"
-    class_name: str = "22T_Nhat1"
+    class_name: str = "22Nh15"
     students: tuple[tuple[str, str, str], ...] = (
-        ("Phan Gia Bảo", "22T_Nhat1", "102220265"),
-        ("Đoàn Công Tuấn Vũ", "22T_Nhat1", "102220304"),
+        ("Phan Gia Bảo", "22Nh15", "102220265"),
+        ("Đoàn Công Tuấn Vũ", "22Nh15", "102220304"),
     )
     location_date: str = "ĐÀ NẴNG, 12/2026"
     header_running: str = "Báo Cáo Kết Thúc Học Phần — Các Hệ Thống Thông Minh (Nhóm 09)"
@@ -201,7 +201,7 @@ def setup_styles(
     npf.first_line_indent = Cm(0.95)
     npf.line_spacing = line_spacing
     npf.space_before = Pt(0)
-    npf.space_after = Pt(1.5)
+    npf.space_after = Pt(3.0)
 
     h1 = doc.styles["Heading 1"]
     _configure_style(h1, 14.5, bold=True, all_caps=True)
@@ -780,8 +780,8 @@ class IMRaDReportDoc:
         pf.left_indent = Cm(0.85)
         pf.first_line_indent = Cm(-0.35)
         pf.space_before = Pt(0)
-        pf.space_after = Pt(1.2)
-        pf.line_spacing = max(1.10, self.line_spacing - 0.03)
+        pf.space_after = Pt(2.2)
+        pf.line_spacing = max(1.15, self.line_spacing - 0.04)
         self._add_rich_runs(para, "\u2022  " + text, size_pt=self.body_pt)
 
     def equation(self, mathml: str, fallback: str, appendix: bool = False) -> str:

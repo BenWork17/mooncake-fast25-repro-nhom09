@@ -1,6 +1,7 @@
 # Mooncake (USENIX FAST '25) — Tái lập Thực nghiệm & Hiệu chuẩn GPU (Nhóm 09)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb)
+[![Open In Colab (Chạy lại từ đầu)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb)
+[**Xem ngay Notebook đã chạy sẵn Output kết quả A100 + 6 Biểu đồ (`02_inspect_a100_results.ipynb`)**](notebooks/02_inspect_a100_results.ipynb)
 
 - **Tên học phần**: Các Hệ Thống Thông Minh (K22) — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT)
 - **Lớp học phần (Lớp HP)**: `22Nh15`
@@ -53,7 +54,8 @@ Mooncake-CK-Nhom09/
 │       ├── experiments.py                # Điều phối thực nghiệm E4–E7, Ablations, kiểm định thống kê & --resume
 │       └── plot_figures.py               # Sinh 6 hình báo cáo + 3 hình slide large-font (300 DPI)
 ├── notebooks/
-│   └── 01_mooncake_colab_experiments.ipynb # Notebook chạy 1-click trên Colab GPU (H100/A100/L4/T4) & local CUDA
+│   ├── 01_mooncake_colab_experiments.ipynb # Notebook chạy lại từ đầu trên Colab GPU (H100/A100/L4/T4)
+│   └── 02_inspect_a100_results.ipynb       # Notebook đã chạy sẵn output: chứng thực A100, bảng E1–E7 & 6 biểu đồ inline
 ├── results/                              # Dữ liệu kết quả thực đo (.json) dùng cho chế độ --strict
 ├── figures/                              # 6 biểu đồ IMRaD (fig1..fig6.png) + 3 biểu đồ slide (slide_fig5/6/8.png)
 ├── report/                               # Trình dựng báo cáo IMRaD chuẩn DUT (OMML native, 12–15 trang chính)

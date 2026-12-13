@@ -1,7 +1,7 @@
 # Mooncake (USENIX FAST '25) — Tái lập Thực nghiệm & Hiệu chuẩn GPU (Nhóm 09)
 
-[![Open In Colab (Chạy lại từ đầu)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb)
-[**Xem ngay Notebook đã chạy sẵn Output kết quả A100 + 6 Biểu đồ (`02_inspect_a100_results.ipynb`)**](notebooks/02_inspect_a100_results.ipynb)
+- **Notebook kết quả A100 + 6 Biểu đồ (đã chạy sẵn đầy đủ output):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/02_inspect_a100_results.ipynb) · [Xem trực tiếp trên GitHub (`02_inspect_a100_results.ipynb`)](notebooks/02_inspect_a100_results.ipynb)
+- **Notebook chạy lại toàn bộ thực nghiệm từ đầu trên GPU Colab (H100/A100/L4/T4):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb) · [Xem mã nguồn (`01_mooncake_colab_experiments.ipynb`)](notebooks/01_mooncake_colab_experiments.ipynb)
 
 - **Tên học phần**: Các Hệ Thống Thông Minh (K22) — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT)
 - **Lớp học phần (Lớp HP)**: `22Nh15`
@@ -77,7 +77,7 @@ Mooncake-CK-Nhom09/
 
 ### Cách A — Chạy 1-Click trên Google Colab (Khuyến nghị H100 / A100 / L4)
 
-1. Nhấn nút **Open in Colab** ở đầu trang để mở `notebooks/01_mooncake_colab_experiments.ipynb`.
+1. Nhấn nút **Open In Colab** ở dòng *"Notebook chạy lại toàn bộ thực nghiệm từ đầu"* để mở `notebooks/01_mooncake_colab_experiments.ipynb` (hoặc mở `notebooks/02_inspect_a100_results.ipynb` để xem ngay toàn bộ output A100 đã chạy sẵn).
 2. Chọn **Runtime → Change runtime type → GPU** (`H100`, `A100`, `L4` hoặc `T4`).
 3. Notebook tự nhận diện môi trường (`COLAB` → `KAGGLE` → `LOCAL`) và đồng bộ mã nguồn. Mặc định `USE_DRIVE = False` (lưu tại workspace cục bộ); bật `USE_DRIVE = True` ở ô cấu hình nếu muốn lưu checkpoint bền vững sang Google Drive.
 4. Chạy tuần tự toàn bộ các ô (**Run all**): notebook có hỗ trợ `--ckpt-dir` cho Tầng 1 và `--resume` cho Tầng 2 để tiếp tục an toàn nếu ngắt kết nối.

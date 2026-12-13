@@ -8,6 +8,7 @@
 - **Giảng viên hướng dẫn**: **TS. Ninh Khánh Duy** (Trưởng Bộ môn Trí tuệ nhân tạo, Khoa CNTT — DUT)
 - **Tên đề tài (Bài báo nghiên cứu gốc)**: Tái lập Thực nghiệm & Hiệu chuẩn GPU Kiến trúc Mooncake — Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award, pp. 155–170; ACM TOS DOI: `10.1145/3773772`; `arXiv:2407.00079v5`)
 - **Kho mã nguồn**: `https://github.com/BenWork17/mooncake-fast25-repro-nhom09`
+- **Nơi lưu bộ dữ liệu (Dataset)**: Thư mục [`data/traces/`](data/traces/) trong repo (đủ 3 tập nhật ký công khai USENIX FAST '25, tổng `39.632` yêu cầu / `8,18 MiB`; nguồn gốc chính thức: [`kvcache-ai/Mooncake/FAST25-release/traces`](https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release/traces); chi tiết schema & mã SHA-256 tại [`data/README.md`](data/README.md))
 
 ### Danh sách thành viên Nhóm 09 (kèm GitHub ID để theo dõi đóng góp mã nguồn)
 
@@ -15,6 +16,20 @@
 | :---: | :--- | :---: | :---: | :--- | :--- |
 | 1 | **Phan Gia Bảo** | `102220265` | `22T_Nhat1` | [`@BenWork17`](https://github.com/BenWork17) | Repo, Colab A100 GPU Profiler (E1–E3b), Trace Ingestion, Phương pháp & Hiệu chuẩn |
 | 2 | **Đoàn Công Tuấn Vũ** | `102220304` | `22T_Nhat1` | [`@TuanVu219`](https://github.com/TuanVu219) | Bộ mô phỏng phân tách P/D (E4–E7), Ablations, Đối chiếu FAST '25 & Demo tương tác |
+
+### Bộ dữ liệu thực nghiệm (Dataset — Lưu trực tiếp trong [`data/traces/`](data/traces/))
+
+Toàn bộ dữ liệu thực nghiệm được lưu sẵn trong kho mã nguồn để tái lập ngoại tuyến không cần tải lại:
+
+| Tập dữ liệu | Vị trí trong repo | Dung lượng | Số yêu cầu | Hit tối đa (∞-cache) | SHA-256 (16 ký tự đầu) |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **ToolAgent** (Trợ lý công cụ) | [`data/traces/toolagent_trace.jsonl`](data/traces/toolagent_trace.jsonl) | `4,21 MiB` | `23.608` | `55,25%` | `48a2db1a13d3bc05` |
+| **Conversation** (Hội thoại nhiều lượt) | [`data/traces/conversation_trace.jsonl`](data/traces/conversation_trace.jsonl) | `2,89 MiB` | `12.031` | `36,64%` | `b8cbb061a85206d7` |
+| **Synthetic** (Ngữ cảnh rất dài) | [`data/traces/synthetic_trace.jsonl`](data/traces/synthetic_trace.jsonl) | `1,08 MiB` | `3.993` | `63,96%` | `bd070915a98fc0ed` |
+| **Bảng kiểm chứng toàn vẹn** | [`data/traces/MANIFEST.json`](data/traces/MANIFEST.json) & [`data/README.md`](data/README.md) | — | Tổng `39.632` | `B_blk = 512` token | Đã xác thực SHA-256 |
+
+- **Nguồn tải gốc:** [`https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release/traces`](https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release/traces) (phát hành kèm bài báo USENIX FAST '25).
+- **Tải tổng hợp bổ sung (`ArXiv`, `L-Eval`, `16k–128k` cho E6a/E6b):** Sinh tự động có kiểm soát bằng hạt giống cố định trong [`src/mooncake_repro/trace_loader.py`](src/mooncake_repro/trace_loader.py) (`8` hạt giống Poisson độc lập).
 
 ---
 
@@ -106,7 +121,7 @@ python -m src.mooncake_repro.plot_figures --results-dir results --fig-dir figure
 pytest -v tests/
 
 # 6. Biên dịch 3 sản phẩm cuối cùng ở chế độ --strict (từ chối tuyệt đối dry_run hoặc fast_mode)
-python report/build_imrad_report.py --results-dir results --fig-dir figures --out report/BaoCao_IMRaD_Mooncake_Nhom09.docx --strict
+python report/build_lncs_report.py --results-dir results --fig-dir figures --out report/BaoCao_IMRaD_Mooncake_Nhom09_LNCS.docx --strict
 python slides/build_imrad_slides.py --results-dir results --fig-dir figures --out slides/Slide_Mooncake_IMRaD_Nhom09.pptx --strict --export-pdf
 python demo/build_demo.py --results-dir results --out demo/Demo_Mooncake_Nhom09.html --strict
 ```
@@ -137,7 +152,7 @@ Toàn bộ kết quả dưới đây thu trực tiếp từ **Google Colab Pro+ 
 | Thành viên (MSSV · Lớp · GitHub) | Phụ trách Mã nguồn & Thực nghiệm | Phụ trách Báo cáo, Slide & Bảo vệ | Tỷ lệ |
 | :--- | :--- | :--- | :---: |
 | **Phan Gia Bảo**<br>`102220265` · `22T_Nhat1`<br>[`@BenWork17`](https://github.com/BenWork17) | Khởi tạo kho GitHub, tích hợp 3 dấu vết FAST '25 & SHA-256; lập trình Tầng 1 `gpu_profiler.py` (`E1–E3b` trên GPU CUDA) và notebook `01_mooncake_colab_experiments.ipynb`; xây dựng trình dựng báo cáo IMRaD OMML (`report/*`). | Viết Mục 1 (Giới thiệu), Mục 2 (Phương pháp & 8 công thức OMML), Mục 3.1 (Vi chuẩn GPU) và Phụ lục C; trình bày **S01–S05 (`00:00–04:35`)** & Demo GitHub/Colab (`1:00`). | **50%** |
-| **Đoàn Công Tuấn Vũ**<br>`102220304` · `22T_Nhat1`<br>*(GitHub đang cập nhật)* | Lập trình Tầng 2 (`paper_benchmarks.py`, `trace_loader.py`, `simulator.py`, `experiments.py` cho `E4–E7` & Ablations); xây dựng `plot_figures.py` (9 hình 300 DPI), bộ kiểm thử `tests/test_mooncake_repro.py` và Demo tương tác ngoại tuyến `demo/build_demo.py`. | Viết Mục 3.2–3.4 (Kết quả `E4–E7` & Bảng đối chiếu bài báo gốc), Mục 4 (Thảo luận & lý giải 5 nguyên nhân Δ), Phụ lục A–B; trình bày **S06–S11 (`04:35–09:25`)** & Demo HTML (`1:30`). | **50%** |
+| **Đoàn Công Tuấn Vũ**<br>`102220304` · `22T_Nhat1`<br>[`@TuanVu219`](https://github.com/TuanVu219) | Lập trình Tầng 2 (`paper_benchmarks.py`, `trace_loader.py`, `simulator.py`, `experiments.py` cho `E4–E7` & Ablations); xây dựng `plot_figures.py` (9 hình 300 DPI), bộ kiểm thử `tests/test_mooncake_repro.py` và Demo tương tác ngoại tuyến `demo/build_demo.py`. | Viết Mục 3.2–3.4 (Kết quả `E4–E7` & Bảng đối chiếu bài báo gốc), Mục 4 (Thảo luận & lý giải 5 nguyên nhân Δ), Phụ lục A–B; trình bày **S06–S11 (`04:35–09:25`)** & Demo HTML (`1:30`). | **50%** |
 
 ---
 
@@ -147,7 +162,7 @@ Toàn bộ kết quả dưới đây thu trực tiếp từ **Google Colab Pro+ 
 - [ ] **Lịch sử commit minh bạch hai thành viên**: Xác nhận lịch sử commit trên nhánh `main` ghi nhận đóng góp thực tế của cả **Phan Gia Bảo** và **Đoàn Công Tuấn Vũ**.
 - [ ] **Kiểm định `--strict` & `pytest`**: Chạy `pytest -v tests/` (100% PASS) và biên dịch đủ Báo cáo, Slide, Demo từ dữ liệu thực (`dry_run=false`, `fast_mode=false`).
 - [ ] **Thư mục nộp bài `09/`** (tải lên trong khung 5 phút lúc `20:00 13/12` — **KHÔNG** đưa mã nguồn vào thư mục `09/`):
-  - `BaoCao_IMRaD_Mooncake_Nhom09.pdf` (và `.docx`, phần chính 12–15 trang, phụ lục ≤ 20 trang)
+  - `BaoCao_IMRaD_Mooncake_Nhom09_LNCS.pdf` (và `.docx`, chuẩn Springer LNCS `splnproc2510`, 15 trang chính + 4 trang phụ lục)
   - `Slide_Mooncake_IMRaD_Nhom09.pptx` (và `.pdf`)
   - `GitHub_Link_Nhom09.txt` (chứa đường dẫn `https://github.com/BenWork17/mooncake-fast25-repro-nhom09`)
 - [ ] **Bản cứng (Hard-copy)**: Vì tổng số trang (báo cáo chính + phụ lục) > 15 trang → **đóng bìa mềm** theo đúng quy định của giảng viên.

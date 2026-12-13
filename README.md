@@ -3,7 +3,7 @@
 - **Notebook kết quả A100 + 6 Biểu đồ (đã chạy sẵn đầy đủ output):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/02_inspect_a100_results.ipynb) · [Xem trực tiếp trên GitHub (`02_inspect_a100_results.ipynb`)](notebooks/02_inspect_a100_results.ipynb)
 - **Notebook chạy lại toàn bộ thực nghiệm từ đầu trên GPU Colab (H100/A100/L4/T4):** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BenWork17/mooncake-fast25-repro-nhom09/blob/main/notebooks/01_mooncake_colab_experiments.ipynb) · [Xem mã nguồn (`01_mooncake_colab_experiments.ipynb`)](notebooks/01_mooncake_colab_experiments.ipynb)
 
-- **Tên học phần**: Các Hệ Thống Thông Minh (K22) — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT)
+- **Tên học phần**: Các Hệ Thống Thông Minh — Khoa Công nghệ Thông tin, Trường Đại học Bách khoa, Đại học Đà Nẵng (DUT)
 - **Lớp học phần (Lớp HP)**: `22Nh15`
 - **Giảng viên hướng dẫn**: **TS. Ninh Khánh Duy** (Trưởng Bộ môn Trí tuệ nhân tạo, Khoa CNTT — DUT)
 - **Tên đề tài (Bài báo nghiên cứu gốc)**: Tái lập Thực nghiệm & Hiệu chuẩn GPU Kiến trúc Mooncake — Ruoyu Qin et al., *"Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot"*, **USENIX FAST '25** (Best Paper Award, pp. 155–170; ACM TOS DOI: `10.1145/3773772`; `arXiv:2407.00079v5`)

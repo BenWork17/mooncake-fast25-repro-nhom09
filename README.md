@@ -14,7 +14,7 @@
 | STT | Họ và tên | MSSV | Lớp SH | GitHub ID | Vai trò chính |
 | :---: | :--- | :---: | :---: | :--- | :--- |
 | 1 | **Phan Gia Bảo** | `102220265` | `22T_Nhat1` | [`@BenWork17`](https://github.com/BenWork17) | Repo, Colab A100 GPU Profiler (E1–E3b), Trace Ingestion, Phương pháp & Hiệu chuẩn |
-| 2 | **Đoàn Công Tuấn Vũ** | `102220304` | `22T_Nhat1` | *(đang cập nhật)* | Bộ mô phỏng phân tách P/D (E4–E7), Ablations, Đối chiếu FAST '25 & Demo tương tác |
+| 2 | **Đoàn Công Tuấn Vũ** | `102220304` | `22T_Nhat1` | [`@TuanVu219`](https://github.com/TuanVu219) | Bộ mô phỏng phân tách P/D (E4–E7), Ablations, Đối chiếu FAST '25 & Demo tương tác |
 
 ---
 
@@ -58,7 +58,7 @@ Mooncake-CK-Nhom09/
 │   └── 02_inspect_a100_results.ipynb       # Notebook đã chạy sẵn output: chứng thực A100, bảng E1–E7 & 6 biểu đồ inline
 ├── results/                              # Dữ liệu kết quả thực đo (.json) dùng cho chế độ --strict
 ├── figures/                              # 6 biểu đồ IMRaD (fig1..fig6.png) + 3 biểu đồ slide (slide_fig5/6/8.png)
-├── report/                               # Trình dựng báo cáo IMRaD chuẩn DUT (OMML native, 12–15 trang chính)
+├── report/                               # Trình dựng báo cáo IMRaD chuẩn Springer LNCS (splnproc2510, 15 trang chính) & DUT
 ├── slides/                               # Trình dựng slide thuyết trình 10 phút (11 slides, <= 82 từ/slide)
 ├── demo/                                 # Trình dựng Demo tương tác HTML ngoại tuyến (0-CDN, 5 tabs)
 ├── docs/

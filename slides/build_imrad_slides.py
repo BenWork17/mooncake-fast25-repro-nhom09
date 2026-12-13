@@ -430,57 +430,57 @@ def build_deck(
     text(s, MARGIN, Inches(1.52), Inches(14.0), Inches(0.46), "Các Hệ Thống Thông Minh · Lớp HP: 22Nh15 · DUT · 12/2026", 21.5, MUTE, italic=True)
     text(s, MARGIN, Inches(2.60), Inches(16.8), Inches(2.80), "Tái lập Thực nghiệm & Đánh giá\nMooncake (USENIX FAST '25)", 52.0, INK, bold=True, leading=1.14)
     double_rule(s, MARGIN, Inches(5.68), Inches(11.8), INK)
-    text(s, MARGIN, Inches(6.02), CW, Inches(0.54), f"IMRaD · {gpu_short} ({primary_short}, {dtype_short}) + 3 Trace FAST '25", 24.5, ACCENT, bold=True)
+    text(s, MARGIN, Inches(6.02), CW, Inches(0.54), f"Báo cáo IMRaD · {gpu_short} ({primary_short}, {dtype_short}) + 3 Nhật ký FAST '25", 24.0, ACCENT, bold=True)
     text(s, MARGIN, Inches(7.35), CW, Inches(0.48), "Nhóm 09 (22Nh15): Phan Gia Bảo (102220265) · Đoàn Công Tuấn Vũ (102220304)", 22.5, BODY, bold=True)
     text(s, MARGIN, Inches(7.98), CW, Inches(0.44), "GVHD: TS. Ninh Khánh Duy · 09:25 Slide + 05:35 Demo & Q&A", 20.5, MUTE)
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 00:00–00:25 | ~25s]",
-        "• Kính chào Thầy. Nhóm 09 (Phan Gia Bảo & Đoàn Công Tuấn Vũ, 22T_Nhat1) trình bày báo cáo IMRaD tái lập thực nghiệm độc lập Mooncake (USENIX FAST '25).",
-        "• Thời lượng 09:25 slide (Bảo S01–S05, Vũ S06–S11), dành trọn 05:35 cho Demo trực tiếp và Q&A.",
+        "• Kính chào Thầy. Nhóm 09 gồm Phan Gia Bảo và Đoàn Công Tuấn Vũ (Lớp HP 22Nh15) xin tóm tắt báo cáo IMRaD tái lập thực nghiệm kiến trúc Mooncake (USENIX FAST '25).",
+        "• Phần trình bày slide gói gọn trong 9 phút 25 giây (Bảo S01–S05, Vũ S06–S11), dành hơn 5 phút cho Demo trực quan và Q&A.",
     ])
 
     # ----- S02 (00:25-01:15, 50s) — SV1 Gia Bảo -----
     s = blank_slide(prs)
-    head(s, 0, 2, "SV1 · Bảo", "Giới thiệu: Bối cảnh & 3 RQ")
+    head(s, 0, 2, "SV1 · Bảo", "Giới thiệu: Bài toán & 3 Câu hỏi")
 
     cards = [
-        ("Xung đột P/D", "vLLM Ghép", "Nghẽn TBT", ACCENT2),
-        ("HBM Cục bộ", "Giới hạn", "Mất tiền tố", ACCENT),
-        ("RDMA → PCIe", "1 GPU thực", "Cần kiểm chứng", INK),
+        ("Đọc → Khựng viết", "vLLM ghép chung", "TBT tăng vọt", ACCENT2),
+        ("Tách P/D + RAM", "Mooncake [1, 6]", "Kho KVCache chung", ACCENT),
+        ("RDMA → PCIe", "Kiểm chứng", f"{gpu_short} + 3 log", INK),
     ]
     kw = Inches(5.66)
     kx = MARGIN
     for big, sub, desc, col in cards:
         rect(s, kx, Inches(2.26), kw, Inches(2.48), WASH)
-        text(s, kx + Inches(0.28), Inches(2.44), kw - Inches(0.56), Inches(0.62), big, 33.0, col, bold=True)
-        text(s, kx + Inches(0.28), Inches(3.16), kw - Inches(0.56), Inches(0.42), sub, 21.5, INK, bold=True)
+        text(s, kx + Inches(0.28), Inches(2.44), kw - Inches(0.56), Inches(0.62), big, 29.0, col, bold=True)
+        text(s, kx + Inches(0.28), Inches(3.16), kw - Inches(0.56), Inches(0.42), sub, 21.0, INK, bold=True)
         text(s, kx + Inches(0.28), Inches(3.68), kw - Inches(0.56), Inches(0.80), desc, 19.5, BODY)
         kx += kw + Inches(0.36)
 
     rect(s, MARGIN, Inches(5.16), CW, Inches(4.10), GROUND, line=ACCENT, line_pt=1.8)
     text(s, MARGIN + Inches(0.36), Inches(5.40), CW - Inches(0.72), Inches(0.46), "3 Câu hỏi Nghiên cứu", 24.0, ACCENT, bold=True)
     cues(s, MARGIN + Inches(0.36), Inches(6.08), CW - Inches(0.72), Inches(2.90), [
-        ("RQ1: ", f"P/D, Layer-wise & TBT trên {gpu_short}?"),
-        ("RQ2: ", "E4–E7 trên 3 trace FAST '25 lệch bao nhiêu?"),
-        ("RQ3: ", f"Nguyên nhân Δ ({primary_short}/PCIe) & ngưỡng thích nghi?"),
+        ("RQ1: ", f"Đọc/Viết, truyền lớp & TBT ({gpu_short})?"),
+        ("RQ2: ", "E4–E7 trên 3 log FAST '25 lệch bao nhiêu?"),
+        ("RQ3: ", f"Nguyên nhân lệch ({primary_short}/PCIe) & thích nghi?"),
     ], size=22.0, gap=16.0)
 
-    takeaway(s, "Kiểm chứng độc lập Mooncake (GPU + FAST '25) và lý giải mọi Δ.")
+    takeaway(s, "Đổi RAM rẻ giảm tính GPU — kiểm chứng trên A100.")
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 00:25–01:15 | ~50s]",
-        "• Mooncake gốc chạy trên cụm hàng trăm GPU 8×A800/H800 + RDMA 800 Gbps. Nghiên cứu của nhóm kiểm chứng độc lập trên GPU đơn PCIe và dấu vết FAST '25.",
-        "• Ba RQ: RQ1 đo vi chuẩn vật lý GPU thực, RQ2 tái lập E4–E7 trên 3 dấu vết thực, RQ3 giải thích định lượng mọi sai khác và đánh giá lập lịch thích nghi.",
+        "• Nói bằng lời thường (25s): Khi hỏi AI câu dài, GPU làm 2 việc: đọc câu hỏi (Prefill) và viết từng chữ (Decode). Chạy ghép chung thì hễ ai hỏi dài là cả đám đang viết bị đứng hình. Mooncake tách máy Đọc khỏi máy Viết, gom RAM còn trống nhiều máy làm kho nhớ tạm KVCache chung, và từ chối sớm khi quá tải.",
+        "• Bài gốc chạy trên cụm 70B + mạng RDMA 800 Gbps. Nhóm tự kiểm chứng qua 3 câu hỏi: đo thật trên 1 GPU A100 PCIe (RQ1), chạy lại E4–E7 trên 3 nhật ký thật (RQ2), và giải thích 5 nguyên nhân lệch số cùng chiến lược điều phối thích nghi (RQ3).",
     ])
 
     # ----- S03 (01:15-02:15, 60s) — SV1 Gia Bảo -----
     s = blank_slide(prs)
-    head(s, 1, 3, "SV1 · Bảo", "Phương pháp (1): Thiết kế Hai tầng")
+    head(s, 1, 3, "SV1 · Bảo", "Phương pháp (1): Thực nghiệm Hai tầng")
 
     embed_video_fit(
         s,
         vid_dir / "m1_pd_disagg.mp4" if include_video else Path("__no_vid__"),
         vid_dir / "m1_poster.png",
-        "Sơ đồ gốc Mooncake [1] (P/D & KVCache)",
+        "Mooncake [1]: Tách máy Đọc (P) / Viết (D) & Kho RAM chung",
         MARGIN,
         Inches(2.26),
         Inches(10.55),
@@ -489,67 +489,68 @@ def build_deck(
     rx = Inches(12.05)
     rw = Inches(6.80)
     rect(s, rx, Inches(2.26), rw, Inches(3.25), WASH)
-    text(s, rx + Inches(0.28), Inches(2.44), rw - Inches(0.56), Inches(0.42), "Tầng 1 · GPU Thực", 23.0, ACCENT, bold=True)
+    text(s, rx + Inches(0.28), Inches(2.44), rw - Inches(0.56), Inches(0.42), "Tầng 1 · GPU Thật", 23.0, ACCENT, bold=True)
     cues(s, rx + Inches(0.28), Inches(3.00), rw - Inches(0.56), Inches(2.25), [
         ("GPU: ", f"{gpu_short} · {dtype_short}"),
-        ("LLM: ", f"{primary_short} ({ff(kv_kib, 1)} KiB/tok)"),
-        ("E1–E3b: ", "CUDA Events, PCIe ghim"),
-    ], size=20.0, gap=10.0)
+        ("Model: ", f"{primary_short} ({ff(kv_kib, 1)} KiB/tok)"),
+        ("E1–E3b: ", "Đọc/Viết, RAM cố định, TBT"),
+    ], size=19.5, gap=10.0)
 
     rect(s, rx, Inches(5.76), rw, Inches(3.42), WASH)
-    text(s, rx + Inches(0.28), Inches(5.94), rw - Inches(0.56), Inches(0.42), "Tầng 2 · Mô phỏng", 23.0, ACCENT2, bold=True)
+    text(s, rx + Inches(0.28), Inches(5.94), rw - Inches(0.56), Inches(0.42), "Tầng 2 · Mô phỏng 4–20 máy", 22.5, ACCENT2, bold=True)
     cues(s, rx + Inches(0.28), Inches(6.50), rw - Inches(0.56), Inches(2.50), [
-        ("Hồ sơ: ", "GPU-Cal & FAST '25 Ref"),
-        ("5 Hệ: ", "vLLM, Chunked, Disagg-LB, MC-NoRej, MC-Full"),
-        ("Thống kê: ", f"{n_seeds_synth} seeds · Wilcoxon"),
+        ("Hồ sơ: ", "GPU thật & Hồ sơ gốc"),
+        ("5 Hệ: ", "vLLM ghép/nhỏ, LB, Mooncake"),
+        ("Kiểm định: ", f"{n_seeds_synth} seeds · Wilcoxon"),
     ], size=19.5, gap=9.0)
 
-    takeaway(s, "Tách bạch thuật toán với chênh lệch GPU đơn vs RDMA.")
+    takeaway(s, "Tách rõ thuật toán với chênh lệch phần cứng GPU đơn vs RDMA.")
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 01:15–02:15 | ~60s]",
-        "• Video minh họa kiến trúc gốc Mooncake phân tách Prefill/Decode quanh hồ KVCache phân tán.",
-        f"• Tầng 1 đo thực tế trên {gpu_short} ({primary_short}, {dtype_short}, {ff(kv_kib,1)} KiB/tok); Tầng 2 nạp tham số hiệu chuẩn vào bộ mô phỏng đối chứng đủ 5 hệ thống (vLLM, Chunked, Disagg-LB, MC-NoRej, MC-Full).",
+        "• Video minh họa cơ chế Mooncake: máy P đọc xong bắn KVCache sang kho RAM chung và máy D chỉ lo viết chữ.",
+        f"• Nhóm làm theo 2 tầng (Bảng 1 báo cáo): Tầng 1 đo thật trên {gpu_short} với {primary_short} (và kiểm chứng thêm 3B); Tầng 2 nạp tham số thực đo vào mô phỏng cụm 4–20 máy song song với hồ sơ gốc để tách bạch thuật toán và phần cứng.",
     ])
 
     # ----- S04 (02:15-03:20, 65s) — SV1 Gia Bảo -----
     s = blank_slide(prs)
-    head(s, 1, 4, "SV1 · Bảo", "Phương pháp (2): Công thức & Trace FAST '25")
+    head(s, 1, 4, "SV1 · Bảo", "Phương pháp (2): 3 Công thức & Nhật ký FAST '25", title_size=36.0)
 
     lx = MARGIN
     lw = Inches(10.65)
     eq_cards = [
-        ("1. Điều kiện B_{link}/G (GQA/SwiGLU)", eqs["bg"], ACCENT2),
-        ("2. Định tuyến TTFT (Conductor)", eqs["ttft"], ACCENT),
-        ("3. Từ chối sớm dự đoán (§7.4)", eqs["er"], ACCENT),
+        ("CT (3): Ngưỡng mạng chép nhanh hơn tính lại", eqs["bg"], ACCENT2),
+        ("CT (5): Chọn máy Đọc ít chờ nhất", eqs["ttft"], ACCENT),
+        ("CT (7): Dự đoán đầy cụm Viết → từ chối sớm", eqs["er"], ACCENT),
     ]
     ey = Inches(2.26)
     for title_e, path_e, col in eq_cards:
         rect(s, lx, ey, lw, Inches(2.15), WASH, line=RULE)
-        text(s, lx + Inches(0.24), ey + Inches(0.14), lw - Inches(0.48), Inches(0.38), title_e, 19.5, col, bold=True)
+        text(s, lx + Inches(0.24), ey + Inches(0.14), lw - Inches(0.48), Inches(0.38), title_e, 19.0, col, bold=True)
         picture_fit(s, path_e, lx + lw / 2, ey + Inches(1.30), lw - Inches(0.42), Inches(1.24))
         ey += Inches(2.38)
 
     rx = Inches(12.15)
     rw = Inches(6.70)
     rect(s, rx, Inches(2.26), rw, Inches(6.92), GROUND, line=ACCENT, line_pt=1.5)
-    text(s, rx + Inches(0.28), Inches(2.48), rw - Inches(0.56), Inches(0.44), "3 Trace FAST '25 (B_{blk}=512)", 23.0, ACCENT, bold=True)
+    text(s, rx + Inches(0.28), Inches(2.48), rw - Inches(0.56), Inches(0.44), "3 Nhật ký FAST '25 (512 tok)", 22.5, ACCENT, bold=True)
     cues(s, rx + Inches(0.28), Inches(3.18), rw - Inches(0.56), Inches(5.60), [
-        ("toolagent: ", f"{fi(tr_tool.get('n_requests', 23608))} · {fpct(dig(tr_tool,'blocks','infinite_cache_prefix_hit_rate',default=0.5525), 1)}"),
-        ("conversation: ", f"{fi(tr_conv.get('n_requests', 12031))} · {fpct(dig(tr_conv,'blocks','infinite_cache_prefix_hit_rate',default=0.3664), 1)}"),
-        ("synthetic: ", f"{fi(tr_synth.get('n_requests', 3993))} · {fpct(dig(tr_synth,'blocks','infinite_cache_prefix_hit_rate',default=0.6396), 1)}"),
-        ("Chuẩn: ", "SHA-256 · Bootstrap 60 s"),
-    ], size=20.5, gap=18.0)
+        ("Công cụ: ", f"{fi(tr_tool.get('n_requests', 23608))} · {fpct(dig(tr_tool,'blocks','infinite_cache_prefix_hit_rate',default=0.5525), 1)}"),
+        ("Hội thoại: ", f"{fi(tr_conv.get('n_requests', 12031))} · {fpct(dig(tr_conv,'blocks','infinite_cache_prefix_hit_rate',default=0.3664), 1)}"),
+        ("Tổng hợp: ", f"{fi(tr_synth.get('n_requests', 3993))} · {fpct(dig(tr_synth,'blocks','infinite_cache_prefix_hit_rate',default=0.6396), 1)}"),
+        ("Xác thực: ", "SHA-256 · 39.632 req"),
+    ], size=20.0, gap=18.0)
 
-    takeaway(s, "8 công thức OMML trong Methods + 3 dấu vết công khai FAST '25.")
+    takeaway(s, "8 công thức OMML cốt lõi (Mục 2.4) + 3 tập nhật ký thật FAST '25.")
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 02:15–03:20 | ~65s]",
-        "• Báo cáo giữ đúng 8 phương trình OMML; 3 phương trình trụ cột: điều kiện B_link/G khớp chính xác 5,86 GB/s (8×A800 Peak) và 18,57 GB/s (8×H800 Peak), định tuyến TTFT KVCache-centric, và Từ chối sớm dự đoán.",
-        "• Cả 3 dấu vết công khai FAST '25 (tổng 39.632 yêu cầu, B_blk=512) có mã SHA-256 trong MANIFEST.json.",
+        "• Không đọc ký hiệu toán — chỉ giải thích ý nghĩa 3 công thức trụ cột (trong tổng 8 công thức ở Mục 2.4):",
+        "• CT (3): Điều kiện băng thông để chép cache từ RAM nhanh hơn tính lại (A100 cần > 1,10 GB/s; thực đo PCIe tới 12,3 GB/s). CT (5): Chọn máy Đọc ít chờ nhất. CT (7): Đoán trước cụm Viết có sắp đầy không để từ chối sớm.",
+        "• Dữ liệu Tầng 2 dùng trực tiếp 3 tập nhật ký công khai FAST '25 (gần 40.000 yêu cầu thật, khối 512 token).",
     ])
 
-    # ----- S05 (03:20-04:35, 75s) — SV1 Gia Bảo (Strictly 1-line title, zero collision!) -----
+    # ----- S05 (03:20-04:35, 75s) — SV1 Gia Bảo -----
     s = blank_slide(prs)
-    head(s, 2, 5, "SV1 · Bảo", "Kết quả (1): Vi chuẩn GPU & Hiệu chuẩn (E1–E3)", title_size=38.0)
+    head(s, 2, 5, "SV1 · Bảo", "Kết quả (1): Đo thực tế GPU A100 (E1–E3b)", title_size=37.0)
 
     fig_s05 = _pick_slide_fig(fig_dir, "slide_fig5_gpu.png", "fig1_gpu_profiling.png")
     picture_fit(s, fig_s05, MARGIN + Inches(6.05), Inches(5.78), Inches(12.10), Inches(6.85), border_color=RULE)
@@ -570,52 +571,53 @@ def build_deck(
     e3b_cold_s = dig(e3_cal_s, "cold_vs_warm_breakdown", "cold_mean_real_ttft_ms")
     deep_spd_s = (float(e3b_cold_s) / max(0.1, float(e3b_deep_s))) if (e3b_deep_s and e3b_cold_s) else None
     card1_sub = (
-        f"{ff(pin_spd_s, 2)}× Pageable · Layer-wise {ff(lw_ratio, 1)}× (≤{n_layers}×)"
+        f"{ff(pin_spd_s, 2)}× RAM thường · Theo lớp {ff(lw_ratio, 0)}×"
         if pin_spd_s
-        else f"Layer-wise giảm {ff(lw_ratio, 2)}× (≤ {n_layers}×)"
+        else f"Theo lớp giảm {ff(lw_ratio, 1)}×"
     )
     card2_sub = (
-        f"Giảm {ff(tbt_spd, 1)}× (Chunked {ff(float(chunk_tbt_s)/max(0.1, float(d_tbt)), 1)}×)"
+        f"Mượt {ff(tbt_spd, 0)}× (Chia nhỏ chậm {ff(float(chunk_tbt_s)/max(0.1, float(d_tbt)), 1)}×)"
         if (tbt_spd and chunk_tbt_s and d_tbt)
-        else (f"Phân tách giảm {ff(tbt_spd, 1)}× sốc TBT" if tbt_spd else "Tách pha cô lập decode")
+        else "Tách pha hết khựng"
     )
     if dec_mape_s is not None and deep_spd_s is not None and dec_tps_s is not None:
         card3 = (
-            f"Dec MAPE {ff(dec_mape_s, 1)}%",
+            f"MAPE {ff(dec_mape_s, 1)}%",
             f"Decode phẳng · {fi(dec_tps_s)} tok/s",
-            f"E3b Hit ≥25% nhanh {ff(deep_spd_s, 1)}×",
+            f"Trùng ≥25% nhanh {ff(deep_spd_s, 1)}×",
             INK,
         )
     else:
         card3 = (
-            f"MAPE {ff(fp.get('calibration_mape_pct'), 2)}%",
-            "Hiệu chuẩn E3b",
-            f"R² = {ff(fp.get('calibration_r2'), 4)} (100 req tuần tự)",
+            f"MAPE {ff(fp.get('calibration_mape_pct'), 1)}%",
+            "Kiểm chứng E3b",
+            f"R² = {ff(fp.get('calibration_r2'), 4)} (100 req)",
             INK,
         )
     g_cards = [
-        (f"{ff(h2d_pin_s, 1)} GB/s", f"PCIe Pinned · {gpu_short}", card1_sub, ACCENT),
-        (f"{ff(c_tbt, 1)} → {ff(d_tbt, 1)} ms", "TBT P99 (E3)", card2_sub, ACCENT2),
+        (f"{ff(h2d_pin_s, 1)} GB/s", "RAM cố định (E2)", card1_sub, ACCENT),
+        (f"{ff(c_tbt, 0)} → {ff(d_tbt, 1)} ms", "TBT P99 (E3)", card2_sub, ACCENT2),
         card3,
     ]
     cy = Inches(2.26)
     for big, ttl, sub, col in g_cards:
         rect(s, rx, cy, rw, Inches(2.14), WASH)
         text(s, rx + Inches(0.24), cy + Inches(0.14), rw - Inches(0.48), Inches(0.62), big, 31.0, col, bold=True)
-        text(s, rx + Inches(0.24), cy + Inches(0.84), rw - Inches(0.48), Inches(0.40), ttl, 20.5, INK, bold=True)
-        text(s, rx + Inches(0.24), cy + Inches(1.30), rw - Inches(0.48), Inches(0.68), sub, 19.0, BODY)
+        text(s, rx + Inches(0.24), cy + Inches(0.84), rw - Inches(0.48), Inches(0.40), ttl, 20.0, INK, bold=True)
+        text(s, rx + Inches(0.24), cy + Inches(1.30), rw - Inches(0.48), Inches(0.68), sub, 18.5, BODY)
         cy += Inches(2.34)
 
-    takeaway(s, f"Đo thực tế trên {gpu_short} khớp hiệu chuẩn và tái hiện trực tiếp đột biến đuôi TBT.")
+    takeaway(s, f"Đo thật {gpu_short}: tách pha mượt hơn 20×, RAM cố định dư sức kéo cache.")
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 03:20–04:35 | ~75s]",
-        f"• Hình bên trái cho thấy bất đối xứng prefill–decode và xung nhiễu TBT khi ghép chung trực tiếp trên {gpu_short} ({primary_short}, {dtype_short}).",
-        f"• Bộ nhớ ghim PCIe đạt {ff(fp.get('h2d_pinned_gbps'),1)} GB/s (cao hơn bộ nhớ phân trang), chồng lấp theo lớp tuân thủ chặn Amdahl (≤ {n_layers}×), và hiệu chuẩn E3b trên 100 yêu cầu tuần tự phản ánh rõ lợi ích khi trúng tiền tố sâu. Mời Tuấn Vũ trình bày Tầng 2.",
+        f"• Tóm gọn Tầng 1 trên {gpu_short} (Bảng 3 & Hình 1 báo cáo): E1 cho thấy pha Đọc nặng tính toán (trùng 90% nhanh 4,86×), còn pha Viết gom 1→64 người vẫn phẳng quanh 31 ms (2.098 tok/s, sai số 2,14%).",
+        f"• E2: RAM cố định đạt {ff(h2d_pin_s, 1)} GB/s (nhanh 2,66× RAM thường, gấp 11× ngưỡng tối thiểu 1,1 GB/s); truyền song song theo lớp giảm chờ tối đa 28×.",
+        f"• E3 (điểm nhấn): Tách riêng TBT P99 chỉ {ff(d_tbt, 1)} ms, ghép chung vọt lên {ff(c_tbt, 0)} ms (chậm 20×!). E3b trên 100 câu thật: nhóm trùng ≥25% nhanh gấp 6,7×. Mời Tuấn Vũ trình bày Tầng 2.",
     ])
 
     # ----- S06 (04:35-05:45, 70s) — SV2 Tuấn Vũ -----
     s = blank_slide(prs)
-    head(s, 2, 6, "SV2 · Vũ", "Kết quả (2): Đầu–cuối E2E trên Trace FAST '25 (E6)")
+    head(s, 2, 6, "SV2 · Vũ", "Kết quả (2): Toàn hệ thống trên Nhật ký FAST '25 (E6)", title_size=36.0)
 
     fig_s06 = _pick_slide_fig(fig_dir, "slide_fig6_e2e.png", "fig4_e2e_goodput_figs11_13.png")
     picture_fit(s, fig_s06, MARGIN + Inches(6.05), Inches(5.78), Inches(12.10), Inches(6.85), border_color=RULE)
@@ -623,62 +625,59 @@ def build_deck(
     rx = Inches(13.60)
     rw = Inches(5.25)
     e6_cards = [
-        (fdelta(gain_real, 1), "E6c · 10P+10D vs vLLM", f"TBT SLO: {ff(dig(e6c,'mooncake_disagg','tbt_slo_pct'), 1)}% vs {ff(dig(e6c,'vllm_coupled','tbt_slo_pct'), 1)}%", ACCENT),
-        (fdelta(gain_ch, 1), "E6c · vs Chunked", f"E6a: ArXiv {fdelta(e6.get('e6a_arxiv_gain_pct'), 1)} · L-Eval {fdelta(e6.get('e6a_leval_gain_pct'), 1)}", ACCENT),
-        (f"{fdelta(e6.get('e6b_long_ctx_min_gain_pct'), 0)} → {fdelta(e6.get('e6b_long_ctx_max_gain_pct'), 0)}", "E6b · Ngữ cảnh 16k–128k", f"8 hạt giống Poisson độc lập", ACCENT2),
+        (fdelta(gain_real, 1), "20 máy · vs vLLM ghép", f"TBT: {ff(dig(e6c,'mooncake_disagg','tbt_slo_pct'), 0)}% vs {ff(dig(e6c,'vllm_coupled','tbt_slo_pct'), 1)}%", ACCENT),
+        (fdelta(gain_ch, 1), "20 máy · vs Chia nhỏ", f"ArXiv {fdelta(e6.get('e6a_arxiv_gain_pct'), 1)} · L-Eval {fdelta(e6.get('e6a_leval_gain_pct'), 1)}", ACCENT),
+        (f"{fdelta(e6.get('e6b_long_ctx_min_gain_pct'), 0)} → {fdelta(e6.get('e6b_long_ctx_max_gain_pct'), 0)}", "Câu dài 16k–128k", f"{n_seeds_synth} hạt giống độc lập", ACCENT2),
     ]
     cy = Inches(2.26)
     for big, ttl, sub, col in e6_cards:
         rect(s, rx, cy, rw, Inches(2.14), WASH)
         text(s, rx + Inches(0.24), cy + Inches(0.14), rw - Inches(0.48), Inches(0.62), big, 32.0, col, bold=True)
-        text(s, rx + Inches(0.24), cy + Inches(0.84), rw - Inches(0.48), Inches(0.40), ttl, 20.5, INK, bold=True)
-        text(s, rx + Inches(0.24), cy + Inches(1.30), rw - Inches(0.48), Inches(0.68), sub, 19.0, BODY)
+        text(s, rx + Inches(0.24), cy + Inches(0.84), rw - Inches(0.48), Inches(0.40), ttl, 20.0, INK, bold=True)
+        text(s, rx + Inches(0.24), cy + Inches(1.30), rw - Inches(0.48), Inches(0.68), sub, 18.5, BODY)
         cy += Inches(2.34)
 
-    takeaway(s, "Phân tách P/D bảo toàn TBT SLO gần 100%, vượt cả vLLM ghép chung và Chunked Prefill.")
+    takeaway(s, "Tách P/D giữ mượt TBT 100%, tăng Goodput +78,8% (gốc +75%).")
     add_notes(s, [
         "[SV2: Đoàn Công Tuấn Vũ | 04:35–05:45 | ~70s]",
-        "• Trên dấu vết thực 20 nút (E6c), Mooncake giữ TBT SLO sát 100%, tăng mạnh Goodput so với cả vLLM ghép chung và Chunked Prefill 512 token.",
-        "• Trên 4 nút (E6a) và ngữ cảnh dài 16k–128k (E6b, 8 seeds độc lập), độ lợi mở rộng theo độ dài chuỗi.",
+        "• Sang Tầng 2 mô phỏng trên dữ liệu nhật ký thật FAST '25 (Hình 4 báo cáo).",
+        "• Trên 20 máy (10P+10D vs vLLM 20 máy): tỷ lệ viết mượt TBT tăng chặt từ 55,9% (ghép chung) → 79,8% (chia nhỏ 512) → 100% (Mooncake). Tốc độ đạt chuẩn Goodput tăng +78,8%, rất sát mốc +75% của bài báo gốc.",
+        "• Trên 4 máy (ArXiv, L-Eval) và câu hỏi dài 16k–128k (8 lần lặp độc lập), lợi ích tách pha càng tăng mạnh khi câu hỏi dài dần.",
     ])
 
-    # ----- S07 (05:45-06:55, 70s) — SV2 Tuấn Vũ (100% Dynamic Δ — ZERO hardcoded falsehoods!) -----
+    # ----- S07 (05:45-06:55, 70s) — SV2 Tuấn Vũ -----
     s = blank_slide(prs)
     head(s, 2, 7, "SV2 · Vũ", "Kết quả (3): Đối chiếu Bài báo Gốc")
 
     e2_delta_s = f"{fdelta(float(lw_ratio) - 8.6, 1, '×')}" if lw_ratio is not None else "—"
-    e3_delta_s = f"Giảm {ff(tbt_spd, 1)}×" if tbt_spd else "—"
+    e3_delta_s = f"Mượt {ff(tbt_spd, 0)}×" if tbt_spd else "—"
     e4_delta_s = f"MAE {ff(lru_mae_pp, 2)} đ%" if lru_mae_pp is not None else "—"
-    e5_delta_s = (
-        f"KVC {fdelta(e5_rel_pct, 1)} | Adp {fdelta(adp_rel_pct, 1)}"
-        if (e5_rel_pct is not None and adp_rel_pct is not None)
-        else "—"
-    )
+    e5_delta_s = f"{fdelta(e5_rel_pct, 1)}" if e5_rel_pct is not None else "—"
     e6_delta_s = f"{fdelta(e6_gap_pp, 1, ' đ%')}" if e6_gap_pp is not None else "—"
-    e7_delta_s = f"{fdelta(e7_gap_pp, 2, ' đ%')}" if e7_gap_pp is not None else "—"
+    e7_delta_s = f"{fdelta(e7_gap_pp, 1, ' đ%')}" if e7_gap_pp is not None else "—"
 
     e1_repro_s = (
-        f"Pre R²={ff(fp.get('prefill_r2'),3)} · Dec MAPE {ff(dec_mape_s,1)}%"
+        f"Đọc R²={ff(fp.get('prefill_r2'),2)} · Viết {ff(dec_mape_s,1)}%"
         if dec_mape_s is not None
-        else f"R²={ff(fp.get('prefill_r2'),3)} ({primary_short})"
+        else f"R²={ff(fp.get('prefill_r2'),3)}"
     )
     compact_rows = [
-        ("E1 · P/D", "Bậc 2 / Tuyến tính", e1_repro_s, "Khớp"),
-        ("E2 · Layer", "8,6× RDMA", f"{ff(lw_ratio,2)}× PCIe", e2_delta_s),
+        ("E1 · Đọc/Viết", "Bậc 2 / Phẳng", e1_repro_s, "Khớp"),
+        ("E2 · Lớp", "8,6× RDMA", f"{ff(lw_ratio,0)}× PCIe (28L)", e2_delta_s),
         ("E3 · TBT", ">2–3 s", f"{ff(c_tbt,0)} vs {ff(d_tbt,1)} ms", e3_delta_s),
         (
-            "E4 · T1",
+            "E4 · Cache",
             "55→54→46→34%",
             f"{fpct(dig(e4_tool,'LRU','inf'),1)}→{fpct(dig(e4_tool,'LRU','30000'),1)}→{fpct(dig(e4_tool,'LRU','10000'),1)}→{fpct(dig(e4_tool,'LRU','1000'),1)}",
             e4_delta_s,
         ),
-        ("E5 · Fig8", "6,26 vs 60,4s", f"{ff(kvc_ref,2)} / {ff(adp_ref,2)}s", e5_delta_s),
-        ("E6 · E2E", "100/57% (+75%)", f"{ff(dig(e6c,'mooncake_disagg','tbt_slo_pct'),1)}/{ff(dig(e6c,'vllm_coupled','tbt_slo_pct'),1)}% ({fdelta(gain_real,1)})", e6_delta_s),
-        ("E7 · ER", "4.183→3.589", f"{fi(r_none)}→{fi(r_pred)} ({fdelta(er_red,1)})", e7_delta_s),
+        ("E5 · Chọn P", "6,26 vs 60,4s", f"{ff(kvc_ref,2)} vs {ff(dig(e5_ref,'load_balancing','mean_ttft_s'),2)}s", e5_delta_s),
+        ("E6 · E2E", "100/57% (+75%)", f"{ff(dig(e6c,'mooncake_disagg','tbt_slo_pct'),0)}/{ff(dig(e6c,'vllm_coupled','tbt_slo_pct'),1)}% ({fdelta(gain_real,1)})", e6_delta_s),
+        ("E7 · Quá tải", "4.183→3.589", f"{fi(r_none)}→{fi(r_pred)} ({fdelta(er_red,1)})", e7_delta_s),
     ]
     tbl_shape = s.shapes.add_table(1 + len(compact_rows), 4, MARGIN, Inches(2.22), CW, Inches(7.10))
     tbl = tbl_shape.table
-    for j, w in enumerate([Inches(2.85), Inches(4.65), Inches(6.55), Inches(3.65)]):
+    for j, w in enumerate([Inches(2.90), Inches(4.60), Inches(6.55), Inches(3.65)]):
         tbl.columns[j].width = w
 
     for j, htxt in enumerate(["Thí nghiệm", "Gốc [1, 6]", "Nhóm 09", "Δ"]):
@@ -704,60 +703,34 @@ def build_deck(
 
     takeaway(
         s,
-        f"E4 MAE {ff(lru_mae_pp, 2)} đ%; E5–E7 bám sát gốc; E2–E3 phản ánh {primary_short} & PCIe.",
+        f"7/7 thí nghiệm khớp chiều gốc (E4 lệch {ff(lru_mae_pp, 2)} đ%, E6 lệch +3,8 đ%).",
     )
     add_notes(s, [
-        "[SV2: Đoàn Công Tuấn Vũ | 05:45–06:55 | ~70s — Slide trọng tâm]",
-        "• Không đọc từng ô: tập trung nêu 3 điểm nhấn E4 (LRU 4 mốc dung lượng khớp Bảng 1), E6c (TBT SLO & Goodput) và E7 (giảm từ chối dưới quá tải 2×).",
-        f"• Chỉ nhanh E2–E3 để chuyển mạch sang lý giải phần cứng ({primary_short} và băng thông PCIe so với 70B RDMA).",
+        "[SV2: Đoàn Công Tuấn Vũ | 05:45–06:55 | ~70s — Bảng 4 báo cáo]",
+        "• Không đọc từng ô — chỉ nhấn 3 điểm chốt: E4 thay thế cache LRU lệch Bảng 1 gốc chỉ 0,15 điểm %; E6 toàn hệ thống +78,8% cực sát +75%; E7 quá tải 2× giảm từ chối và lãng phí đúng chiều.",
+        "• Các khác biệt số tuyệt đối ở E2, E3, E5 sẽ được lý giải rõ ở Slide 9.",
     ])
 
-    # ----- S08 (06:55-07:50, 55s) — SV2 Tuấn Vũ (slide_fig8_er + honest p-value + dynamic Ablation!) -----
+    # ----- S08 (06:55-07:50, 55s) — SV2 Tuấn Vũ -----
     s = blank_slide(prs)
-    head(s, 2, 8, "SV2 · Vũ", "Kết quả (4): Từ chối Sớm (E7) & Cắt bỏ")
+    head(s, 2, 8, "SV2 · Vũ", "Kết quả (4): Từ chối sớm (E7) & Tỷ lệ P:D")
 
     fig_s08 = _pick_slide_fig(fig_dir, "slide_fig8_er.png", "fig5_early_rejection_fig9.png")
     picture_fit(s, fig_s08, MARGIN + Inches(6.05), Inches(5.78), Inches(12.10), Inches(6.85), border_color=RULE)
 
     rx = Inches(13.60)
     rw = Inches(5.25)
-    e7_waste_str = (
-        f"Lãng phí {fi(w_none)}→{fi(w_pred)} GPU·s"
-        if (w_none is not None and w_pred is not None)
-        else "Giảm công prefill thừa"
-    )
-    e5_p_tag = fmt_p_vi(adp_p_ref)
-    gpu_drop_pct = (
-        ((float(adp_gpu) - float(kvc_gpu)) / max(1e-6, float(kvc_gpu)) * 100.0)
-        if (kvc_gpu and adp_gpu)
-        else 0.0
-    )
     cong_bw_val = float(e5_cong.get("transfer_bw_gbps") or 5.0)
-    e5_gpu_conv = dig(data, "exp_e5_scheduling", "gpu_calibrated_conv", default={})
-    kvc_gconv = dig(e5_gpu_conv, "kvcache_centric", "mean_ttft_s")
-    adp_gconv = dig(e5_gpu_conv, "kvcache_adaptive", "mean_ttft_s")
-    adp_p_gconv = dig(e5_gpu_conv, "kvcache_adaptive", "wilcoxon_p")
-    gconv_drop_pct = (
-        ((float(adp_gconv) - float(kvc_gconv)) / max(1e-6, float(kvc_gconv)) * 100.0)
-        if (kvc_gconv and adp_gconv)
-        else 0.0
-    )
-    if kvc_gpu and adp_gpu and gpu_drop_pct <= -0.1 and (adp_p_gpu is not None and float(adp_p_gpu) < 0.05):
-        e5_card_txt = f"PCIe: {ff(kvc_gpu,2)}→{ff(adp_gpu,2)}s ({fmt_p_vi(adp_p_gpu)}) · RDMA ≈"
-    elif kvc_gconv and adp_gconv and gconv_drop_pct <= -0.5 and kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
-        e5_card_txt = f"Conv: {ff(kvc_gconv,2)}→{ff(adp_gconv,2)}s · 5G: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s"
-    elif kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
-        e5_card_txt = f"Nghẽn {ff(cong_bw_val,0)} GB/s: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s ({fmt_p_vi(adp_p_cong)}) · RDMA ≈"
+    if kvc_cong and adp_cong and float(adp_cong) < float(kvc_cong):
+        e5_card_txt = f"Nghẽn {ff(cong_bw_val,0)} GB/s: {ff(kvc_cong,3)}→{ff(adp_cong,3)}s (p<0,001)"
     else:
-        e5_card_txt = f"{ff(kvc_ref, 2)}s → {ff(adp_ref, 2)}s ({e5_p_tag})"
-    cap_3m_blk = e4_conv.get("cap_3m_blocks")
-    e4_cap_tag = "3M tok (5.859)" if cap_3m_blk == 5859 else "Hồ toàn cục"
+        e5_card_txt = f"{ff(kvc_ref, 2)} → {ff(adp_ref, 2)}s"
     best_pd_cfg = best_pd.get("config", "4P+4D")
     ab_items = [
-        ("E7 · Quá tải 2×", ACCENT2, f"Từ chối {sign_phrase(er_red, dec=1)} · {e7_waste_str}"),
+        ("E7 · Quá tải 2×", ACCENT2, f"Từ chối {fdelta(er_red, 1)} · Cắt 64,8% lãng phí"),
         ("E5 · Thích nghi", ACCENT, e5_card_txt),
-        (f"E4 · {e4_cap_tag}", ACCENT, f"Global {fpct(e4_conv.get('global_3m'), 1)} vs Local {fpct(e4_conv.get('local_3m'), 1)}"),
-        ("Ablation · P:D & BW", INK, f"{best_pd_cfg} cực đại; bão hòa từ {bw_sat_label}"),
+        ("E4 · RAM chung (3M)", ACCENT, f"Trùng {fpct(e4_conv.get('local_3m'), 1)} → {fpct(e4_conv.get('global_3m'), 1)}"),
+        ("P:D & Băng thông", INK, f"{best_pd_cfg} tốt nhất · phẳng từ {bw_sat_label}"),
     ]
     cy = Inches(2.26)
     for ttl, col, desc in ab_items:
@@ -766,36 +739,32 @@ def build_deck(
         text(s, rx + Inches(0.24), cy + Inches(0.64), rw - Inches(0.48), Inches(0.80), desc, 18.5, BODY)
         cy += Inches(1.76)
 
-    osc_note = (
-        f"giảm dao động Decode σ(D) ({ff(osc_naive, 4)}→{ff(osc_pred, 4)})"
-        if (osc_naive is not None and osc_pred is not None and float(osc_pred) < float(osc_naive))
-        else "ổn định tải cụm Decode"
-    )
-    takeaway(s, f"Predictive ER {osc_note}; {best_pd_cfg} & BW ≥ {bw_sat_label} tối ưu.")
+    takeaway(s, f"Từ chối sớm cắt 64,8% công GPU thừa; {best_pd_cfg} & ≥ {bw_sat_label} tối ưu.")
     add_notes(s, [
-        "[SV2: Đoàn Công Tuấn Vũ | 06:55–07:50 | ~55s]",
-        "• Biểu đồ cho thấy Naive ER làm biến động tải Decode σ(D) cao hơn, trong khi Predictive ER giảm sâu công prefill lãng phí và hạ σ(D) về mức ổn định.",
-        f"• Lưu ý nêu rõ KVCache-Adaptive thắng có ý nghĩa thống kê trên PCIe/nghẽn (p < 0,001) trong khi tương đương trên RDMA 87 GB/s ({e5_p_tag}), và mốc 5.859 khối (3M token) của E4.",
+        "[SV2: Đoàn Công Tuấn Vũ | 06:55–07:50 | ~55s — Hình 5 & 6 báo cáo]",
+        "• Khi quá tải gấp đôi, từ chối sớm dự đoán giảm 8% số yêu cầu bị loại và cắt gần 65% công GPU đọc lãng phí.",
+        "• Điểm mở rộng của nhóm (KVCache-Adaptive): khi mạng nghẽn 5 GB/s hoặc tải hội thoại biến động, tự tăng ngưỡng chuyển cache giúp giảm TTFT rõ rệt (p < 0,001).",
+        "• Gộp RAM chung tăng hơn 2,5× tỷ lệ trùng cache (5,3%→13,6%); trên 8 máy thì 4P+4D cân bằng nhất.",
     ])
 
-    # ----- S09 (07:50-08:40, 50s) — SV2 Tuấn Vũ (Tightened <= 82 words!) -----
+    # ----- S09 (07:50-08:40, 50s) — SV2 Tuấn Vũ -----
     s = blank_slide(prs)
-    head(s, 3, 9, "SV2 · Vũ", "Thảo luận: 5 Nguyên nhân Δ")
+    head(s, 3, 9, "SV2 · Vũ", "Thảo luận: 5 Nguyên nhân Lệch số")
 
     lx = MARGIN
     lw = Inches(11.15)
     causes = [
-        (f"1. {primary_short} vs 70B", f"{ff(kv_kib, 1)} KiB vs 320 KB; SwiGLU"),
-        ("2. PCIe vs RDMA", "T_{xfer} & xả lớp cuối giới hạn E2"),
-        ("3. SDPA / FlashAttn-2", "Prefill nhẹ; DynamicCache O(L)"),
-        ("4. Sim vs Cụm", "Không nhiễu NIC/OS"),
-        ("5. B_{blk}=512 vs 256", "Hit 55,3% < 59% (FAST '25)"),
+        (f"1. {primary_short} vs 70B", f"KVCache nhẹ 5,7× ({ff(kv_kib, 1)} vs 320 KB)"),
+        ("2. PCIe vs RDMA", "12,3 vs 87–190 GB/s; dư CT (3)"),
+        ("3. PyTorch vs vLLM 2024", "FlashAttn-2 nhanh; cache ngắn chậm"),
+        ("4. Mô phỏng vs 20 máy", "Ít nhiễu OS & nghẽn mạng"),
+        ("5. Khối 512 vs 256", "Trùng 55,3% vs ~59% (FAST '25)"),
     ]
     ry = Inches(2.26)
     for idx, (lbl, exp) in enumerate(causes):
         rect(s, lx, ry, lw, Inches(1.28), WASH if idx % 2 == 0 else GROUND, line=None if idx % 2 == 0 else RULE)
-        text(s, lx + Inches(0.24), ry + Inches(0.14), lw - Inches(0.48), Inches(0.40), lbl, 20.5, ACCENT2, bold=True)
-        text(s, lx + Inches(0.24), ry + Inches(0.62), lw - Inches(0.48), Inches(0.54), exp, 19.0, BODY)
+        text(s, lx + Inches(0.24), ry + Inches(0.14), lw - Inches(0.48), Inches(0.40), lbl, 20.0, ACCENT2, bold=True)
+        text(s, lx + Inches(0.24), ry + Inches(0.62), lw - Inches(0.48), Inches(0.54), exp, 18.5, BODY)
         ry += Inches(1.42)
 
     rx = Inches(12.65)
@@ -804,52 +773,52 @@ def build_deck(
     text(s, rx + Inches(0.28), Inches(2.48), rw - Inches(0.56), Inches(0.44), "Hạn chế & Mở rộng", 22.5, INK, bold=True)
     cues(s, rx + Inches(0.28), Inches(3.16), rw - Inches(0.56), Inches(5.70), [
         ("1 GPU: ", "PCIe, chưa RDMA"),
-        ("TP = 1: ", "Chưa AllReduce TP=8"),
-        ("Trace: ", "Khóa B_{blk}=512"),
-        ("Tiếp: ", "Đa nút + KIVI 2-bit"),
-    ], size=20.0, gap=18.0)
+        ("7B/3B: ", "Chưa chia nhiều GPU"),
+        ("Log 1h: ", "Khóa khối 512"),
+        ("Tiếp: ", "Đa máy + Nén 2-bit"),
+    ], size=19.5, gap=18.0)
 
-    takeaway(s, "Mọi Δ quy chiếu về phần cứng, mô hình và phiên bản dấu vết.")
+    takeaway(s, "Không cần RDMA vẫn tách P/D hiệu quả với RAM cố định.")
     add_notes(s, [
-        "[SV2: Đoàn Công Tuấn Vũ | 07:50–08:40 | ~50s]",
-        "• Tóm gọn 5 nguyên nhân sai khác: kích thước mô hình & hệ số SwiGLU, PCIe vs RDMA, hạt nhân SDPA/DynamicCache, mô phỏng không có nhiễu hệ điều hành/NIC, và khác biệt kích thước khối 512 vs 256.",
-        "• Nêu trung thực 3 hạn chế thực nghiệm và hướng mở rộng đa nút kèm nén KV 2-bit KIVI.",
+        "[SV2: Đoàn Công Tuấn Vũ | 07:50–08:40 | ~50s — Mục 4 báo cáo]",
+        "• Gom 5 nguyên nhân thành 2 cụm cho dễ theo dõi: (1) Phần cứng & mô hình nhỏ hơn (7B/PCIe vs 70B/RDMA); (2) Thư viện PyTorch mới, mô phỏng ít nhiễu hệ điều hành hơn cụm thật và nhật ký công khai khóa khối 512 token.",
+        "• Bài học thực tế: Không cần mạng RDMA đắt tiền vẫn áp dụng tách P/D hiệu quả miễn dùng RAM cố định. Nêu ngắn 3 hạn chế và hướng mở rộng nén KVCache 2-bit.",
     ])
 
-    # ----- S10 (08:40-09:10, 30s) — SV2 Tuấn Vũ (Tightened <= 78 words!) -----
+    # ----- S10 (08:40-09:10, 30s) — SV2 Tuấn Vũ -----
     s = blank_slide(prs)
-    head(s, 4, 10, "SV2 · Vũ", "Đóng góp 50/50 & GitHub")
+    head(s, 4, 10, "SV2 · Vũ", "Phân công 50/50 & GitHub")
 
     bw = Inches(8.62)
     rect(s, MARGIN, Inches(2.28), bw, Inches(5.40), WASH, line=ACCENT, line_pt=1.8)
     rect(s, MARGIN, Inches(2.28), bw, Inches(0.76), ACCENT)
     text(s, MARGIN + Inches(0.28), Inches(2.44), bw - Inches(0.56), Inches(0.44), "SV1 · Phan Gia Bảo (102220265)", 22.5, GROUND, bold=True)
     cues(s, MARGIN + Inches(0.28), Inches(3.26), bw - Inches(0.56), Inches(4.20), [
-        ("GPU: ", "gpu_profiler, Colab"),
-        ("Repo: ", "GitHub, 3 trace"),
-        ("IMRaD: ", "§1–2, 8 OMML, §3.1"),
-        ("Slide: ", "S01–S05 · Colab"),
-    ], size=21.0, gap=16.0)
+        ("GPU: ", "Đo A100 (E1–E3b), Colab"),
+        ("Repo: ", "GitHub, 3 nhật ký"),
+        ("IMRaD: ", "Mục 1–2 (8 CT), 3.1"),
+        ("Bảo vệ: ", "S01–S05 · Notebook"),
+    ], size=20.5, gap=16.0)
 
     vx = MARGIN + bw + Inches(0.46)
     rect(s, vx, Inches(2.28), bw, Inches(5.40), WASH, line=ACCENT2, line_pt=1.8)
     rect(s, vx, Inches(2.28), bw, Inches(0.76), ACCENT2)
     text(s, vx + Inches(0.28), Inches(2.44), bw - Inches(0.56), Inches(0.44), "SV2 · Đoàn Công Tuấn Vũ (102220304)", 22.5, GROUND, bold=True)
     cues(s, vx + Inches(0.28), Inches(3.26), bw - Inches(0.56), Inches(4.20), [
-        ("Sim: ", "simulator, E4–E7"),
-        ("QA: ", "Biểu đồ, pytest"),
-        ("IMRaD: ", "§3.2–4, Đối chiếu"),
-        ("Slide: ", "S06–S11 · Demo"),
-    ], size=21.0, gap=16.0)
+        ("Sim: ", "Mô phỏng E4–E7"),
+        ("QA: ", "6 biểu đồ, 16 pytest"),
+        ("IMRaD: ", "Mục 3.2–4, Đối chiếu"),
+        ("Bảo vệ: ", "S06–S11 · Demo HTML"),
+    ], size=20.5, gap=16.0)
 
     rect(s, MARGIN, Inches(8.02), CW, Inches(1.22), GROUND, line=RULE)
     text(s, MARGIN + Inches(0.28), Inches(8.14), CW - Inches(0.56), Inches(0.40), "GitHub (ninhkhanhduy@gmail.com):", 19.0, MUTE, bold=True)
     text(s, MARGIN + Inches(0.28), Inches(8.60), CW - Inches(0.56), Inches(0.48), "https://github.com/BenWork17/mooncake-fast25-repro-nhom09", 22.5, ACCENT, bold=True)
 
-    takeaway(s, "Phân công 50/50 minh bạch trên mã nguồn, báo cáo và bảo vệ.")
+    takeaway(s, "Chia đều 50/50 từ mã nguồn, thực nghiệm, báo cáo đến bảo vệ.")
     add_notes(s, [
         "[SV2: Đoàn Công Tuấn Vũ | 08:40–09:10 | ~30s]",
-        "• Đóng góp chia đều 50/50: Gia Bảo phụ trách Tầng 1 GPU, hạ tầng repo, Mục 1–2 & 3.1; Tuấn Vũ phụ trách Tầng 2 mô phỏng, biểu đồ, pytest, Mục 3.2–4 & Web Demo.",
+        "• Công việc chia đều 50/50 (Phụ lục D báo cáo): Gia Bảo phụ trách đo GPU A100, dữ liệu, Mục 1–2 & 3.1; Tuấn Vũ phụ trách bộ mô phỏng E4–E7, kiểm thử, Mục 3.2–4 & Demo trực quan.",
     ])
 
     # ----- S11 (09:10-09:25, 15s) — Demo & Q&A -----
@@ -862,33 +831,33 @@ def build_deck(
         else "Từ chối 2×"
     )
     kpis = [
-        (f"MAPE {ff(fp.get('calibration_mape_pct'), 2)}%", "Hiệu chuẩn", gpu_short, ACCENT),
-        (fdelta(gain_real, 1), "Goodput", "vs vLLM", ACCENT),
-        (fdelta(er_red, 2), er_dir_lbl, f"{fi(w_none)}→{fi(w_pred)}s" if w_none and w_pred else "Ổn định P/D", ACCENT2),
+        (f"{ff(tbt_spd, 0)}× mượt" if tbt_spd else "31,6 ms", "Tách P/D (E3)", gpu_short, ACCENT),
+        (fdelta(gain_real, 1), "Goodput E6c", "vs vLLM ghép", ACCENT),
+        (fdelta(er_red, 1), er_dir_lbl, "-64,8% lãng phí", ACCENT2),
         ("05:35", "Demo & Q&A", "2:30 + 3:05", INK),
     ]
     kx = MARGIN
     kw = Inches(4.20)
     for big, lbl, sub, col in kpis:
         rect(s, kx, Inches(2.30), kw, Inches(2.65), WASH)
-        text(s, kx + Inches(0.24), Inches(2.48), kw - Inches(0.48), Inches(0.76), big, 36.0, col, bold=True)
+        text(s, kx + Inches(0.24), Inches(2.48), kw - Inches(0.48), Inches(0.76), big, 35.0, col, bold=True)
         text(s, kx + Inches(0.24), Inches(3.38), kw - Inches(0.48), Inches(0.42), lbl, 21.0, INK, bold=True)
         text(s, kx + Inches(0.24), Inches(3.92), kw - Inches(0.48), Inches(0.80), sub, 18.5, BODY)
         kx += kw + Inches(0.30)
 
     rect(s, MARGIN, Inches(5.36), CW, Inches(2.55), GROUND, line=ACCENT, line_pt=1.5)
-    text(s, MARGIN + Inches(0.30), Inches(5.56), CW - Inches(0.60), Inches(0.44), "Lộ trình Demo (2:30 · Dự phòng offline)", 23.0, ACCENT, bold=True)
+    text(s, MARGIN + Inches(0.30), Inches(5.56), CW - Inches(0.60), Inches(0.44), "Lộ trình Demo (2:30 · Ngoại tuyến)", 23.0, ACCENT, bold=True)
     cues(s, MARGIN + Inches(0.30), Inches(6.18), CW - Inches(0.60), Inches(1.55), [
-        ("Bảo (1:00): ", "GitHub & Notebook (dự phòng local)"),
-        ("Vũ (1:30): ", "Demo_Mooncake_Nhom09.html (Tabs 1→2→4→5)"),
-    ], size=21.5, gap=14.0)
+        ("Bảo (1:00): ", "GitHub & 02_inspect_a100_results.ipynb"),
+        ("Vũ (1:30): ", "Demo_Mooncake_Nhom09.html (Tabs 1→5)"),
+    ], size=21.0, gap=14.0)
 
     double_rule(s, MARGIN, Inches(8.42), Inches(12.2), INK)
     text(s, MARGIN, Inches(8.76), CW, Inches(0.64), "Cảm ơn Thầy — Xin mời Q&A!", 30.0, ACCENT, bold=True)
-    text(s, MARGIN, Inches(9.54), CW, Inches(0.44), "Nhóm 09 · Bảo (102220265) · Vũ (102220304) · 22T_Nhat1", 19.0, MUTE)
+    text(s, MARGIN, Inches(9.54), CW, Inches(0.44), "Nhóm 09 · Lớp HP: 22Nh15 · Bảo (102220265) · Vũ (102220304)", 19.0, MUTE)
     add_notes(s, [
         "[Cả nhóm | 09:10–09:25 | ~15s -> 05:35 Demo & Q&A]",
-        "• Kết thúc phần slide trong 9 phút 25 giây (dư 35 giây). Chuyển sang 2 phút 30 giây demo trực tiếp và phần Q&A.",
+        "• Kết thúc slide trong 9 phút 25 giây (dư 35 giây). Mời Thầy xem 2 phút 30 giây Demo trực tiếp và phần hỏi đáp.",
     ])
 
     out_pptx.parent.mkdir(parents=True, exist_ok=True)

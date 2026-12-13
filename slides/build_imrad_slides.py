@@ -432,7 +432,7 @@ def build_deck(
     double_rule(s, MARGIN, Inches(5.68), Inches(11.8), INK)
     text(s, MARGIN, Inches(6.02), CW, Inches(0.54), f"Báo cáo IMRaD · {gpu_short} ({primary_short}, {dtype_short}) + 3 Nhật ký FAST '25", 24.0, ACCENT, bold=True)
     text(s, MARGIN, Inches(7.35), CW, Inches(0.48), "Nhóm 09 (22Nh15): Phan Gia Bảo (102220265) · Đoàn Công Tuấn Vũ (102220304)", 22.5, BODY, bold=True)
-    text(s, MARGIN, Inches(7.98), CW, Inches(0.44), "GVHD: TS. Ninh Khánh Duy · 09:25 Slide + 05:35 Demo & Q&A", 20.5, MUTE)
+    text(s, MARGIN, Inches(7.98), CW, Inches(0.44), "GVHD: TS. Ninh Khánh Duy", 20.5, MUTE)
     add_notes(s, [
         "[SV1: Phan Gia Bảo | 00:00–00:25 | ~25s]",
         "• Kính chào Thầy. Nhóm 09 gồm Phan Gia Bảo và Đoàn Công Tuấn Vũ (Lớp HP 22Nh15) xin tóm tắt báo cáo IMRaD tái lập thực nghiệm kiến trúc Mooncake (USENIX FAST '25).",

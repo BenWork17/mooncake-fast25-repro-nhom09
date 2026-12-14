@@ -68,6 +68,7 @@ from style_tokens import (
     set_cell_margins,
     set_fixed_table_layout,
     set_row_flags,
+    set_table_borders,
 )
 
 LNCS_BASE_DOCX = REPORT_DIR / "assets" / "splnproc2510_base.docx"
@@ -245,6 +246,184 @@ class LNCSReportDoc:
                 self._emit_inline_atoms(para, tok[1:-1], size_pt=size_pt, bold=base_bold, italic=True)
             else:
                 self._emit_inline_atoms(para, tok, size_pt=size_pt, bold=base_bold, italic=base_italic)
+
+    # --- DUT Formal Cover Page (Section 1, A4 Centered, No Running Header) ---
+    def build_dut_cover_page(
+        self,
+        title_vi: str,
+        title_en: str,
+        location_date: str = "ĐÀ NẴNG, 12/2026",
+    ) -> None:
+        """Prepend a centered A4 DUT cover page in Section 1 before Section 2 (Springer LNCS).
+
+        Places Section 1's <w:sectPr> on the final cover paragraph with symmetric A4 margins
+        (top=2.5cm, bottom=2.5cm, left=2.75cm, right=2.75cm -> usable width 15.50cm) and zero
+        headers/footers, while preserving Section 2's exact Springer LNCS geometry, mirrored
+        running heads, empty LNCS Page-1 header (<w:titlePg/>), and page numbering starting at 1.
+        """
+        assets_dir = REPORT_DIR / "assets"
+        dut_logo = assets_dir / "dut_logo.png"
+        it_logo = assets_dir / "it_logo.png"
+        if not dut_logo.exists() or not it_logo.exists():
+            raise FileNotFoundError(
+                f"Missing DUT/IT logos in {assets_dir}. Expected dut_logo.png and it_logo.png."
+            )
+
+        # 1. Header table: DUT Logo | University & Faculty | IT Faculty Logo (15.50 cm)
+        hdr_tbl = self.doc.add_table(rows=1, cols=3)
+        hdr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        set_table_borders(hdr_tbl, none=True)
+        set_fixed_table_layout(hdr_tbl, [2.75, 10.0, 2.75])
+        row = hdr_tbl.rows[0]
+        set_row_flags(row)
+
+        c0, c1, c2 = row.cells
+        for c in (c0, c1, c2):
+            c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            set_cell_margins(c, 20, 20, 20, 20)
+
+        p0 = c0.paragraphs[0]
+        p0.style = self.doc.styles["Normal"]
+        p0.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p0.paragraph_format.first_line_indent = Cm(0)
+        p0.paragraph_format.space_before = Pt(0)
+        p0.paragraph_format.space_after = Pt(0)
+        p0.add_run().add_picture(str(dut_logo), width=Cm(2.50), height=Cm(2.49))
+
+        p_uni = c1.paragraphs[0]
+        p_uni.style = self.doc.styles["Normal"]
+        p_uni.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_uni.paragraph_format.first_line_indent = Cm(0)
+        p_uni.paragraph_format.line_spacing = 1.2
+        p_uni.paragraph_format.space_before = Pt(0)
+        p_uni.paragraph_format.space_after = Pt(4)
+        _set_run_font_lncs(
+            p_uni.add_run("Đại học Bách khoa, Đại học Đà Nẵng (DUT)"),
+            name=FONT_MAIN,
+            size_pt=13.5,
+            bold=True,
+        )
+
+        p_fac = c1.add_paragraph(style="Normal")
+        p_fac.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_fac.paragraph_format.first_line_indent = Cm(0)
+        p_fac.paragraph_format.line_spacing = 1.2
+        p_fac.paragraph_format.space_before = Pt(0)
+        p_fac.paragraph_format.space_after = Pt(0)
+        _set_run_font_lncs(
+            p_fac.add_run("KHOA CÔNG NGHỆ THÔNG TIN"),
+            name=FONT_MAIN,
+            size_pt=16.0,
+            bold=True,
+        )
+
+        p2 = c2.paragraphs[0]
+        p2.style = self.doc.styles["Normal"]
+        p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p2.paragraph_format.first_line_indent = Cm(0)
+        p2.paragraph_format.space_before = Pt(0)
+        p2.paragraph_format.space_after = Pt(0)
+        p2.add_run().add_picture(str(it_logo), width=Cm(2.40), height=Cm(2.41))
+
+        def _cover_p(
+            text: str,
+            size_pt: float,
+            bold: bool = True,
+            italic: bool = False,
+            space_before: float = 0,
+            space_after: float = 6,
+            line_spacing: float = 1.35,
+        ):
+            p = self.doc.add_paragraph(style="Normal")
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Cm(0)
+            p.paragraph_format.line_spacing = line_spacing
+            p.paragraph_format.space_before = Pt(space_before)
+            p.paragraph_format.space_after = Pt(space_after)
+            _set_run_font_lncs(
+                p.add_run(text),
+                name=FONT_MAIN,
+                size_pt=size_pt,
+                bold=bold,
+                italic=italic,
+            )
+            return p
+
+        _cover_p("BÁO CÁO KẾT THÚC HỌC PHẦN", 20.0, bold=True, space_before=44, space_after=8)
+        _cover_p("Học phần: Các Hệ Thống Thông Minh", 18.0, bold=True, space_before=0, space_after=30)
+        _cover_p("Tên Đề Tài:", 15.0, bold=True, space_before=0, space_after=10)
+        _cover_p(title_vi, 15.5, bold=True, space_before=0, space_after=8, line_spacing=1.35)
+        _cover_p(title_en, 12.5, bold=False, italic=True, space_before=0, space_after=48, line_spacing=1.25)
+
+        _cover_p("Giảng viên hướng dẫn:    TS. Ninh Khánh Duy", 14.0, bold=True, space_before=0, space_after=8)
+        _cover_p("Nhóm thực hiện:    Nhóm 09", 13.5, bold=True, space_before=0, space_after=14)
+
+        # 2. Student info table (15.50 cm)
+        stu_tbl = self.doc.add_table(rows=3, cols=3)
+        stu_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        set_table_borders(stu_tbl, border_sz=4, none=False)
+        set_fixed_table_layout(stu_tbl, [6.0, 4.5, 5.0])
+
+        rows_data = [
+            ["HỌ VÀ TÊN", "Lớp Học Phần", "Mã Sinh Viên"],
+            ["Phan Gia Bảo", "22Nh15", "102220265"],
+            ["Đoàn Công Tuấn Vũ", "22Nh15", "102220304"],
+        ]
+        for r_idx, r_data in enumerate(rows_data):
+            row_obj = stu_tbl.rows[r_idx]
+            set_row_flags(row_obj, is_header=(r_idx == 0))
+            for c_idx, val in enumerate(r_data):
+                cell = row_obj.cells[c_idx]
+                cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+                set_cell_margins(cell, 85, 85, 80, 80)
+                cp = cell.paragraphs[0]
+                cp.style = self.doc.styles["Normal"]
+                cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                cp.paragraph_format.first_line_indent = Cm(0)
+                cp.paragraph_format.line_spacing = 1.2
+                cp.paragraph_format.space_before = Pt(0)
+                cp.paragraph_format.space_after = Pt(0)
+                _set_run_font_lncs(
+                    cp.add_run(val),
+                    name=FONT_MAIN,
+                    size_pt=13.0,
+                    bold=(r_idx == 0),
+                )
+
+        p_loc = _cover_p(location_date, 14.0, bold=False, space_before=64, space_after=0)
+
+        # 3. Attach Section 1 <w:sectPr> (DUT Cover A4 centered, no header/footer) onto p_loc.
+        #    Setting pgNumType start="0" (even) lets Section 2 start immediately on Physical Page 2
+        #    as LNCS Page 1 (odd) with zero duplex blank page under <w:evenAndOddHeaders/>.
+        cover_sect = parse_xml(
+            f'<w:sectPr {nsdecls("w")}>'
+            '<w:pgSz w:w="11906" w:h="16838" w:code="9"/>'
+            '<w:pgMar w:top="1417" w:right="1559" w:bottom="1417" w:left="1559" '
+            'w:header="720" w:footer="720" w:gutter="0"/>'
+            '<w:pgNumType w:start="0"/>'
+            '<w:cols w:space="720"/>'
+            '<w:docGrid w:linePitch="360"/>'
+            "</w:sectPr>"
+        )
+        p_loc._p.get_or_add_pPr().append(cover_sect)
+
+        # 4. Ensure Section 2 (final body <w:sectPr> = Springer LNCS) starts on a fresh Next Page
+        #    continuing immediately from 0 -> 1 (empty LNCS Page-1 header via existing <w:titlePg/>).
+        lncs_sect = self.doc.element.body.find(qn("w:sectPr"))
+        if lncs_sect is not None:
+            old_type = lncs_sect.find(qn("w:type"))
+            if old_type is not None:
+                lncs_sect.remove(old_type)
+            old_pgnum = lncs_sect.find(qn("w:pgNumType"))
+            if old_pgnum is not None:
+                lncs_sect.remove(old_pgnum)
+
+            pg_sz = lncs_sect.find(qn("w:pgSz"))
+            type_el = parse_xml(f'<w:type {nsdecls("w")} w:val="nextPage"/>')
+            if pg_sz is not None:
+                pg_sz.addprevious(type_el)
+            else:
+                lncs_sect.append(type_el)
 
     # --- LNCS Front Matter (Title, Authors, Affiliation, Abstract, Keywords) ---
     def build_lncs_front_matter(
@@ -686,11 +865,18 @@ try {{
     except Exception:
         pass
 
+    cover_pages = 0
+    try:
+        if len(Document(str(docx_path)).sections) >= 2:
+            cover_pages = 1
+    except Exception:
+        pass
+
     if appendix_start_pdf_page is not None:
-        main_paper_pages = appendix_start_pdf_page - 1
+        main_paper_pages = max(0, appendix_start_pdf_page - 1 - cover_pages)
         appendix_pages = total_pdf_pages - appendix_start_pdf_page + 1
     else:
-        main_paper_pages = total_pdf_pages
+        main_paper_pages = max(0, total_pdf_pages - cover_pages)
         appendix_pages = 0
 
     binding_rec = (
@@ -702,7 +888,7 @@ try {{
     return {
         "word_total_pages": word_pages,
         "pdf_total_pages": total_pdf_pages,
-        "cover_pages": 0,
+        "cover_pages": cover_pages,
         "main_paper_pages": main_paper_pages,
         "appendix_pages": appendix_pages,
         "appendix_start_pdf_page": appendix_start_pdf_page,
@@ -811,7 +997,24 @@ def build_lncs_report(
     repo_url = "https://github.com/BenWork17/mooncake-fast25-repro-nhom09"
 
     # =================================================================
-    # FRONT MATTER (Springer LNCS Page 1)
+    # COVER PAGE (Section 1: Formal DUT Cover Page)
+    # =================================================================
+    title_vi = (
+        "Tái lập thực nghiệm và đánh giá kiến trúc phân tách lấy KVCache "
+        "làm trung tâm (Mooncake) trong phục vụ mô hình ngôn ngữ lớn"
+    )
+    title_en = (
+        "GPU-Calibrated Experimental Reproduction and Comparative Evaluation of Mooncake: "
+        "A KVCache-Centric Disaggregated Architecture for LLM Serving"
+    )
+    doc.build_dut_cover_page(
+        title_vi=title_vi,
+        title_en=title_en,
+        location_date="ĐÀ NẴNG, 12/2026",
+    )
+
+    # =================================================================
+    # FRONT MATTER (Section 2: Original Springer LNCS Page 1)
     # =================================================================
     abstract_text = (
         f"Khi phục vụ mô hình ngôn ngữ lớn (LLM) với câu hỏi dài, việc chạy chung bước đọc ngữ cảnh "
@@ -840,10 +1043,7 @@ def build_lncs_report(
         "Tái lập thực nghiệm Mooncake",
     ]
     doc.build_lncs_front_matter(
-        title_vi=(
-            "Tái lập thực nghiệm và đánh giá kiến trúc phân tách lấy KVCache "
-            "làm trung tâm (Mooncake) trong phục vụ mô hình ngôn ngữ lớn"
-        ),
+        title_vi=title_vi,
         abstract_text=abstract_text,
         keywords=keywords,
         repo_url=repo_url,
